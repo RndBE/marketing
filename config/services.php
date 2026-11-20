@@ -72,4 +72,16 @@ return [
         'harga_modal_cache_store' => env('HARGA_MODAL_CACHE_STORE'),
     ],
 
+    // Asisten AI: router LLM kompatibel OpenAI, env sama dengan copilot go-hidro.
+    'copilot' => [
+        'url' => env('COPILOT_URL', 'https://router.be-stesy.cloud/v1'),
+        'kunci' => env('COPILOT_KUNCI'),
+        // Combo khusus CRM di router (go-hidro memakai combo "Chatbot").
+        'model' => env('COPILOT_MODEL', 'CRM-Marketing'),
+        // go-hidro memakai 4096; draft penawaran + argumen buat-penawaran butuh lebih.
+        'maks_token' => (int) env('COPILOT_MAKS_TOKEN', 8192),
+        // reasoning_effort saat thinking (hanya model DeepSeek).
+        'reasoning' => env('COPILOT_REASONING', 'high'),
+    ],
+
 ];

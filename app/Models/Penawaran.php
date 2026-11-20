@@ -190,6 +190,17 @@ class Penawaran extends Model
         return $this->hasOne(UsulanPenawaran::class, 'penawaran_id');
     }
 
+    /**
+     * Penawaran yang muncul di Daftar Penawaran: bukan penawaran paperless dari
+     * Permohonan Harga, dan tidak sedang/sudah dihapus lewat alur penghapusan.
+     */
+    public function scopeTampilDiDaftar(Builder $query): Builder
+    {
+        return $query
+            ->whereDoesntHave('usulan', fn ($q) => $q->penawaranHarga())
+            ->whereDoesntHave('approval', fn ($q) => $q->where('module', 'penghapusan')->orWhere('status', 'dihapus'));
+    }
+
     public function prospect()
     {
         return $this->belongsTo(Prospect::class, 'prospect_id');

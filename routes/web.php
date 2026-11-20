@@ -26,6 +26,7 @@ use App\Http\Controllers\LeadReportController;
 use App\Http\Controllers\CompanyController;
 use App\Http\Controllers\ActiveCompanyController;
 use App\Http\Controllers\NotificationController;
+use App\Http\Controllers\AsistenController;
 
 
 
@@ -45,6 +46,18 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/', [NotificationController::class, 'index'])->name('index');
         Route::post('/baca-semua', [NotificationController::class, 'readAll'])->name('read-all');
         Route::get('/{notification}/buka', [NotificationController::class, 'open'])->name('open');
+    });
+
+    /*
+    |---------------- ASISTEN AI ----------------|
+    | Panel chat; tiap langkah = satu panggilan berbayar ke API, jadi dibatasi per pengguna.
+    */
+    Route::prefix('asisten')->name('asisten.')->middleware(['permission:use-asisten-ai', 'throttle:60,1'])->group(function () {
+        Route::get('/', [AsistenController::class, 'index'])->name('index');
+        Route::post('/pesan', [AsistenController::class, 'pesan'])->name('pesan');
+        Route::get('/{percakapan}', [AsistenController::class, 'show'])->name('show');
+        Route::post('/{percakapan}/langkah', [AsistenController::class, 'langkah'])->name('langkah');
+        Route::post('/{percakapan}/setujui', [AsistenController::class, 'setujui'])->name('setujui');
     });
 
     /*

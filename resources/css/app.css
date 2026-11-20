@@ -6,6 +6,20 @@
     display: none !important;
 }
 
+/* Jawaban Asisten AI: markdown dari server, panel sempit. */
+.asisten-md > * + * { @apply mt-2; }
+.asisten-md ul { @apply list-disc space-y-0.5 pl-4; }
+.asisten-md ol { @apply list-decimal space-y-0.5 pl-4; }
+.asisten-md h1, .asisten-md h2, .asisten-md h3, .asisten-md h4 { @apply text-sm font-semibold text-slate-900; }
+.asisten-md strong { @apply font-semibold text-slate-900; }
+.asisten-md a { @apply font-medium text-indigo-600 underline decoration-indigo-200 underline-offset-2 hover:decoration-indigo-500; }
+.asisten-md code { @apply rounded bg-slate-100 px-1 text-[0.8em]; }
+.asisten-md hr { @apply border-slate-200; }
+.asisten-md table { @apply block w-full overflow-x-auto border-collapse text-xs; }
+.asisten-md th { @apply whitespace-nowrap border border-slate-200 bg-slate-50 px-2 py-1 text-left font-semibold text-slate-700; }
+.asisten-md td { @apply border border-slate-200 px-2 py-1 align-top; }
+.asisten-md td:not(:first-child) { @apply whitespace-nowrap; }
+
 html[data-sidebar-preload="true"] [data-mobile-sidebar] {
     transform: translateX(-100%);
 }

@@ -1,5 +1,15 @@
 <?php
 
+use App\Models\AlurPenawaran;
+use App\Models\Company;
+use App\Models\Komponen;
+use App\Models\LangkahAlurPenawaran;
+use App\Models\Permission;
+use App\Models\Product;
+use App\Models\ProductDetail;
+use App\Models\Role;
+use App\Models\User;
+
 /*
 |--------------------------------------------------------------------------
 | Test Case
@@ -41,7 +51,47 @@ expect()->extend('toBeOne', function () {
 |
 */
 
-function something()
+function mcpSales(Company $company, array $permissionSlugs = ['create-penawaran', 'edit-penawaran']): User
 {
-    // ..
+    $user = User::factory()->create(['company_id' => $company->id]);
+    $role = Role::create(['name' => 'Sales '.uniqid(), 'slug' => 'sales-'.uniqid()]);
+
+    foreach ($permissionSlugs as $slug) {
+        $role->permissions()->attach(
+            Permission::firstOrCreate(['slug' => $slug], ['name' => $slug, 'group' => 'Penawaran'])->id
+        );
+    }
+
+    $user->roles()->attach($role->id);
+
+    return $user;
+}
+
+function mcpSiapkanKatalog(): array
+{
+    $company = Company::create(['code' => 'MCP', 'name' => 'PT Uji MCP']);
+    $user = mcpSales($company);
+
+    $alur = AlurPenawaran::create([
+        'company_id' => $company->id,
+        'nama' => 'Alur MCP',
+        'berlaku_untuk' => 'penawaran',
+        'status' => 'aktif',
+        'dibuat_oleh' => $user->id,
+    ]);
+    LangkahAlurPenawaran::create([
+        'alur_penawaran_id' => $alur->id,
+        'no_langkah' => 1,
+        'nama_langkah' => 'Approve',
+        'user_id' => null,
+        'harus_semua' => 0,
+    ]);
+
+    $bundle = Product::create(['company_id' => $company->id, 'kode' => 'BE-AWLR', 'nama' => 'Beacon Data logger AWLR', 'satuan' => 'Paket', 'is_active' => true]);
+    ProductDetail::create(['product_id' => $bundle->id, 'urutan' => 1, 'nama' => 'Datalogger BL-110', 'qty' => 1, 'satuan' => 'Unit', 'harga' => 30_000_000, 'subtotal' => 30_000_000]);
+    ProductDetail::create(['product_id' => $bundle->id, 'urutan' => 2, 'nama' => 'Sensor Radar', 'qty' => 2, 'satuan' => 'Unit', 'harga' => 5_000_000, 'subtotal' => 10_000_000]);
+
+    $komponen = Komponen::create(['company_id' => $company->id, 'kode' => 'MPPT-30A', 'nama' => 'MPPT Solar Charger 30A', 'satuan' => 'Unit', 'harga' => 1_500_000, 'is_active' => true]);
+
+    return [$company, $user, $bundle, $komponen];
 }

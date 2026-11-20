@@ -2,6 +2,7 @@ import './bootstrap';
 
 import Alpine from 'alpinejs';
 import collapse from '@alpinejs/collapse';
+import asistenAi from './asisten-ai';
 
 window.Alpine = Alpine;
 
@@ -2192,5 +2193,7 @@ Alpine.data('pratinjauGambar', () => ({
         }, JEDA_TUTUP_MS);
     },
 }));
+
+Alpine.data('asistenAi', asistenAi);
 
 Alpine.start();

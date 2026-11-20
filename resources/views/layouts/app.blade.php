@@ -156,6 +156,9 @@
     <x-duplicate-confirmation />
     <x-delete-confirmation />
     <x-toast-notifications />
+    @if (auth()->user()->hasPermission('use-asisten-ai'))
+        <x-asisten-ai />
+    @endif
     @stack('scripts')
 </body>
 

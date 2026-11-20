@@ -54,7 +54,13 @@ class CariPenawaranSerupa extends Tool
 
         $penawaran = $query->latest('id')->limit($data['limit'] ?? 3)->get();
 
-        return Response::structured(['penawaran' => $penawaran->map(fn (Penawaran $p) => [
+        return Response::structured(['penawaran' => $penawaran->map(self::rinci(...))->all()]);
+    }
+
+    /** Penawaran lengkap dengan item dan rincian. Butuh relasi docNumber, company, approval, items.details. */
+    public static function rinci(Penawaran $p): array
+    {
+        return [
             'id' => $p->id,
             'no_dokumen' => $p->docNumber?->doc_no,
             'tanggal' => ($p->tanggal_penawaran ?? $p->created_at)?->toDateString(),
@@ -83,6 +89,6 @@ class CariPenawaranSerupa extends Tool
                     'harga_satuan' => $d->calcUnitPrice(),
                 ])->all(),
             ])->all(),
-        ])->all()]);
+        ];
     }
 }
