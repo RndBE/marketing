@@ -290,3 +290,29 @@ test('asisten butuh izin use-asisten-ai dan percakapan orang lain tidak bisa dib
     $this->actingAs($lain)->getJson(route('asisten.show', $percakapan))->assertNotFound();
     $this->actingAs($lain)->postJson(route('asisten.langkah', $percakapan))->assertNotFound();
 });
+
+test('izin view-all-asisten: pemantau melihat percakapan semua pengguna (hanya baca), lainnya ditolak', function () {
+    [$company, $user, $bundle] = mcpSiapkanKatalog();
+    asistenIzinkan($user);
+    routerPalsu(
+        routerSse('Draft siap.', [['buat-penawaran', ['judul' => 'Pengadaan AWLR', 'items' => [['bundle_id' => $bundle->id]]]]]),
+        routerSse('Sudah dibuat dan masuk approval.'),
+    );
+
+    $id = $this->actingAs($user)->postJson(route('asisten.pesan'), ['pesan' => 'Penawaran AWLR untuk BBWS'])->json('id');
+    $this->postJson(route('asisten.langkah', $id))->assertJsonPath('status', 'konfirmasi');
+    $this->postJson(route('asisten.setujui', $id));
+    $this->postJson(route('asisten.langkah', $id))->assertJsonPath('status', 'selesai');
+    $no = Penawaran::with('docNumber')->sole()->docNumber->doc_no;
+
+    $pemantau = mcpSales($company, ['view-all-asisten']);
+    $this->actingAs($pemantau)->get(route('asisten.pantau.index', ['user_id' => $user->id]))->assertOk()
+        ->assertSee(['Penawaran AWLR untuk BBWS', $user->name, $no, 'Selesai']);
+    $this->actingAs($pemantau)->get(route('asisten.pantau.show', $id))->assertOk()
+        ->assertSee(['Penawaran AWLR untuk BBWS', 'Sudah dibuat dan masuk approval.', $no, 'Penawaran dibuat'])
+        ->assertDontSee(route('asisten.setujui', $id));
+
+    // Pemilik percakapan pun tidak bisa membuka halaman pantau tanpa izinnya.
+    $this->actingAs($user)->get(route('asisten.pantau.index'))->assertForbidden();
+    $this->actingAs($user)->get(route('asisten.pantau.show', $id))->assertForbidden();
+});

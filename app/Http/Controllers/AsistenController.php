@@ -3,7 +3,9 @@
 namespace App\Http\Controllers;
 
 use App\Models\AsistenPercakapan;
+use App\Models\User;
 use App\Services\AsistenAi;
+use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -106,6 +108,46 @@ class AsistenController extends Controller
         $asisten->setujui($percakapan, $request->user());
 
         return $this->jawab($percakapan, $asisten);
+    }
+
+    /** Semua percakapan semua pengguna, untuk pemegang izin view-all-asisten. Hanya baca. */
+    public function pantau(Request $request, AsistenAi $asisten): View
+    {
+        $filter = $request->validate([
+            'q' => ['nullable', 'string', 'max:100'],
+            'user_id' => ['nullable', 'integer'],
+            'dari' => ['nullable', 'date'],
+            'sampai' => ['nullable', 'date'],
+        ]);
+
+        $query = AsistenPercakapan::query()
+            ->with('user:id,name,company_id', 'user.company:id,code')
+            ->when($filter['q'] ?? null, fn ($q, $kata) => $q->where(fn ($w) => $w
+                ->where('judul', 'like', "%{$kata}%")
+                ->orWhereHas('user', fn ($u) => $u->where('name', 'like', "%{$kata}%"))))
+            ->when($filter['user_id'] ?? null, fn ($q, $id) => $q->where('user_id', $id))
+            ->when($filter['dari'] ?? null, fn ($q, $tanggal) => $q->whereDate('updated_at', '>=', $tanggal))
+            ->when($filter['sampai'] ?? null, fn ($q, $tanggal) => $q->whereDate('updated_at', '<=', $tanggal));
+
+        $jumlah = ['percakapan' => (clone $query)->count(), 'pengguna' => (clone $query)->distinct()->count('user_id')];
+        $percakapan = $query->latest('updated_at')->paginate(20)->withQueryString();
+
+        return view('asisten.pantau', [
+            'percakapan' => $percakapan,
+            'ringkas' => $percakapan->getCollection()->mapWithKeys(fn (AsistenPercakapan $p) => [$p->id => $asisten->ringkas($p)]),
+            'jumlah' => $jumlah,
+            'pengguna' => User::whereIn('id', AsistenPercakapan::query()->distinct()->pluck('user_id'))->orderBy('name')->get(['id', 'name']),
+            'filter' => $filter,
+        ]);
+    }
+
+    public function pantauLihat(AsistenPercakapan $percakapan, AsistenAi $asisten): View
+    {
+        return view('asisten.pantau-lihat', [
+            'percakapan' => $percakapan->load('user.company'),
+            'ringkas' => $asisten->ringkas($percakapan),
+            'item' => $asisten->tampilan($percakapan),
+        ]);
     }
 
     private function pastikanMilik(Request $request, AsistenPercakapan $percakapan): void

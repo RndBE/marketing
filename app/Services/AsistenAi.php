@@ -287,6 +287,33 @@ class AsistenAi
     }
 
     /**
+     * Ringkasan untuk halaman pemantauan: jumlah pertanyaan, nomor penawaran yang
+     * benar-benar dibuat lewat asisten (bukan sekadar dibaca), dan status percakapan.
+     *
+     * @return array{pertanyaan: int, penawaran: list<string>, status: string}
+     */
+    public function ringkas(AsistenPercakapan $percakapan): array
+    {
+        $pesan = collect($percakapan->pesan);
+        $buat = $pesan->where('role', 'assistant')
+            ->flatMap(fn ($m) => $m['tool_calls'] ?? [])
+            ->filter(fn ($tc) => ($tc['function']['name'] ?? '') === 'buat-penawaran')
+            ->pluck('id')
+            ->all();
+
+        return [
+            'pertanyaan' => $pesan->where('role', 'user')->count(),
+            'penawaran' => $pesan->where('role', 'tool')
+                ->filter(fn ($m) => in_array($m['tool_call_id'] ?? null, $buat, true) && ! ($m['gagal'] ?? false))
+                ->map(fn ($m) => json_decode((string) $m['content'], true)['no_dokumen'] ?? null)
+                ->filter()
+                ->values()
+                ->all(),
+            'status' => $this->status($percakapan),
+        ];
+    }
+
+    /**
      * Riwayat dalam bentuk yang siap digambar panel, per giliran seperti go-hidro:
      * pesan pengguna, lalu satu jawaban AI berisi langkah pengambilan data dan blok
      * (teks, kartu draft, kartu penawaran) sampai pesan pengguna berikutnya.

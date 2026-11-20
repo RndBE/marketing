@@ -318,6 +318,19 @@
             </div>
         @endif
 
+        @if(auth()->user()->hasPermission('view-all-asisten'))
+            <div class="mb-4">
+                <a href="{{ route('asisten.pantau.index') }}"
+                    class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold transition
+                    {{ request()->routeIs('asisten.pantau.*') ? 'bg-slate-900 text-white' : 'text-slate-700 hover:bg-slate-50' }}">
+                    <span class="inline-flex w-5 justify-center">
+                        <i class="ri-sparkling-2-line text-[18px] leading-none"></i>
+                    </span>
+                    <span>Pantau Asisten AI</span>
+                </a>
+            </div>
+        @endif
+
         @if(auth()->user()->hasPermission('view-prospect'))
             <div class="mb-4">
                 <button @click="prospect = !prospect"

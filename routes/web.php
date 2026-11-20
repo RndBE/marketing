@@ -60,6 +60,12 @@ Route::middleware(['auth'])->group(function () {
         Route::post('/{percakapan}/setujui', [AsistenController::class, 'setujui'])->name('setujui');
     });
 
+    // Pemantauan semua percakapan (hanya baca); prefix terpisah supaya tidak bentrok dengan /asisten/{percakapan}.
+    Route::prefix('pantau-asisten')->name('asisten.pantau.')->middleware('permission:view-all-asisten')->group(function () {
+        Route::get('/', [AsistenController::class, 'pantau'])->name('index');
+        Route::get('/{percakapan}', [AsistenController::class, 'pantauLihat'])->name('show');
+    });
+
     /*
     |---------------- TEMPLATES ----------------|
     */
