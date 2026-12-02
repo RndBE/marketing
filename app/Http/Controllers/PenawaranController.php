@@ -19,6 +19,7 @@ use App\Models\Pic;
 use App\Models\Product;
 use App\Services\PenyusunPenawaran;
 use App\Services\TandaTanganDokumen;
+use App\Services\XlsxWriter;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -1847,6 +1848,161 @@ class PenawaranController extends Controller
             : 'Status Goal / Project dicabut.';
 
         return back()->with('success', $msg);
+    }
+
+    /**
+     * Excel berisi daftar item satu penawaran, sama dengan tabel item di PDF mode Full:
+     * volume, satuan, harga satuan, diskon, total per item, lalu ringkasan totalnya.
+     * Harga dasar dan markup sengaja tidak ikut keluar (mode Pricelist PDF mencetak
+     * harga modal detail, file ini tidak).
+     */
+    public function downloadItemsExcel(string $penawaran)
+    {
+        $penawaran = $this->resolvePenawaranPdfRouteKey($penawaran);
+
+        $this->ensurePenawaranViewAccess($penawaran);
+
+        $penawaran->load(['docNumber', 'pic', 'items.details']);
+
+        $docNo = $penawaran->docNumber?->doc_no ?? ('PNW-'.str_pad((string) $penawaran->id, 6, '0', STR_PAD_LEFT));
+        $instansi = $penawaran->pic?->instansi ?? $penawaran->instansi_tujuan ?? '-';
+
+        $hasItemDiscount = $penawaran->items->contains(
+            fn ($item) => $item->discount_enabled && (int) $item->calcDiscountAmount() > 0,
+        );
+        $columnCount = $hasItemDiscount ? 7 : 6;
+        $percent = fn ($value): string => rtrim(rtrim(number_format((float) $value, 2, ',', '.'), '0'), ',').'%';
+
+        // ── Gaya ──
+        $th = ['bold' => true, 'color' => 'FFFFFF', 'fill' => '1E293B', 'border' => true, 'align' => 'center', 'valign' => 'center', 'wrap' => true];
+        $itemText = ['border' => true, 'wrap' => true, 'bold' => true, 'fill' => 'F1F5F9'];
+        $itemCenter = ['border' => true, 'align' => 'center', 'bold' => true, 'fill' => 'F1F5F9'];
+        $itemMoney = ['border' => true, 'align' => 'right', 'fmt' => 'money', 'bold' => true, 'fill' => 'F1F5F9'];
+        $noteText = ['border' => true, 'wrap' => true, 'italic' => true, 'color' => '64748B'];
+        $detailText = ['border' => true, 'wrap' => true, 'color' => '334155'];
+        $blank = ['border' => true];
+        $sumLabel = ['border' => true, 'bold' => true, 'align' => 'right'];
+        $sumMoney = ['border' => true, 'bold' => true, 'align' => 'right', 'fmt' => 'money'];
+        $infoLine = fn (string $text): array => ['v' => $text, 's' => ['wrap' => true, 'valign' => 'center'], 'span' => $columnCount];
+        // Sel gabungan tidak ikut menyesuaikan tinggi baris, jadi tingginya diperkirakan.
+        $infoHeight = fn (string $text): float => max(1, (int) ceil(mb_strlen($text) / 110)) * 16.0;
+
+        $sheet = new XlsxWriter('Daftar Item');
+        $sheet->setColumnWidths($hasItemDiscount ? [6, 58, 10, 10, 18, 18, 18] : [6, 58, 10, 10, 18, 18]);
+
+        $sheet->addRow([['v' => 'Daftar Item Penawaran', 's' => ['bold' => true, 'size' => 14], 'span' => $columnCount]], 24.0);
+        $info = [
+            'No. Dokumen : '.$docNo,
+            'Judul : '.($penawaran->judul ?: '-'),
+            'Instansi / Klien : '.$instansi,
+            'Tanggal Penawaran : '.($penawaran->tanggal_penawaran?->format('d/m/Y') ?? '-'),
+        ];
+        foreach ($info as $line) {
+            $sheet->addRow([$infoLine($line)], $infoHeight($line));
+        }
+        $sheet->addRow();
+
+        // ── Tabel item ──
+        $header = [
+            ['v' => 'No', 's' => $th], ['v' => 'Item', 's' => $th], ['v' => 'Volume', 's' => $th],
+            ['v' => 'Satuan', 's' => $th], ['v' => 'Harga Satuan (Rp)', 's' => $th],
+        ];
+        if ($hasItemDiscount) {
+            $header[] = ['v' => 'Diskon (Rp)', 's' => $th];
+        }
+        $header[] = ['v' => 'Total (Rp)', 's' => $th];
+        $headerRow = $sheet->addRow($header, 32.0);
+        $sheet->freezeRows($headerRow);
+
+        $detailLabel = function (int $index): string {
+            $label = '';
+            $number = $index + 1;
+            while ($number > 0) {
+                $number--;
+                $label = chr(97 + ($number % 26)).$label;
+                $number = intdiv($number, 26);
+            }
+
+            return $label;
+        };
+        // Baris pendamping item (catatan, detail) tidak punya angka: kolom angkanya kosong tapi tetap bergaris.
+        $fillerCells = fn (): array => array_fill(0, $columnCount - 2, ['v' => null, 's' => $blank]);
+
+        foreach ($penawaran->items as $i => $item) {
+            $row = [
+                ['v' => $i + 1, 's' => $itemCenter],
+                ['v' => (string) $item->judul, 's' => $itemText],
+                ['v' => $item->resolvedQty(), 's' => $itemCenter],
+                ['v' => (string) ($item->satuan ?: 'ls'), 's' => $itemCenter],
+                ['v' => $item->calcUnitSubtotal(), 's' => $itemMoney],
+            ];
+            if ($hasItemDiscount) {
+                $row[] = ['v' => (int) $item->calcDiscountAmount(), 's' => $itemMoney];
+            }
+            $row[] = ['v' => $item->calcSubtotal(), 's' => $itemMoney];
+            $sheet->addRow($row);
+
+            if (! empty($item->catatan)) {
+                $sheet->addRow([['v' => null, 's' => $blank], ['v' => (string) $item->catatan, 's' => $noteText], ...$fillerCells()]);
+            }
+
+            foreach ($item->details as $di => $detail) {
+                $text = $detailLabel($di).'. '.$detail->nama
+                    .(! empty($detail->spesifikasi) ? ' - '.$detail->spesifikasi : '');
+                $sheet->addRow([['v' => null, 's' => $blank], ['v' => $text, 's' => $detailText], ...$fillerCells()]);
+            }
+        }
+
+        // ── Ringkasan total (sama dengan PDF mode Full) ──
+        $itemsSubtotal = $penawaran->calcItemsSubtotal();
+        $grossItems = (int) $penawaran->items->sum(fn ($item) => $item->calcRawSubtotal());
+        $itemDiscountTotal = (int) $penawaran->items->sum(fn ($item) => $item->calcDiscountAmount());
+        $globalDiscount = $penawaran->calcDiscountAmount();
+        $hasGlobalDiscount = $penawaran->discount_enabled && $globalDiscount > 0;
+        $hasAnyDiscount = $itemDiscountTotal > 0 || $hasGlobalDiscount;
+        $dpp = $penawaran->calcDppTotal();
+        $taxAmount = $penawaran->calcTaxAmount();
+        $taxEnabled = (bool) $penawaran->tax_enabled;
+
+        $summary = [];
+        if ($hasAnyDiscount) {
+            $summary[] = ['Harga Sebelum Diskon', $grossItems];
+            if ($itemDiscountTotal > 0) {
+                $summary[] = ['Diskon Item', $itemDiscountTotal];
+            }
+            if ($hasGlobalDiscount) {
+                $globalLabel = ($itemDiscountTotal > 0 ? 'Diskon Tambahan' : 'Diskon')
+                    .(($penawaran->discount_type ?? 'percent') === 'percent' ? ' ('.$percent($penawaran->discount_value).')' : '');
+                $summary[] = [$globalLabel, $globalDiscount];
+            }
+            $summary[] = [$taxEnabled ? 'Harga Sebelum Pajak' : 'Harga Setelah Diskon (belum termasuk PPN)', $dpp];
+        } else {
+            $summary[] = [$taxEnabled ? 'Harga' : 'Harga belum termasuk PPN', $itemsSubtotal];
+        }
+        if ($taxEnabled && $taxAmount > 0) {
+            $summary[] = ['Pajak ('.$percent($penawaran->tax_rate ?? 11).')', $taxAmount];
+        }
+        if ($taxEnabled) {
+            $summary[] = ['Total Harga', $penawaran->calcGrandTotal()];
+        }
+
+        $sheet->addRow();
+        foreach ($summary as [$label, $amount]) {
+            $sheet->addRow([
+                ['v' => $label, 's' => $sumLabel, 'span' => $columnCount - 1],
+                ['v' => (int) $amount, 's' => $sumMoney],
+            ]);
+        }
+
+        $base = trim((string) preg_replace('/[\\\\\/:*?"<>|\r\n]+/', '-', (string) $penawaran->judul));
+        $filename = ($base !== '' ? $base : preg_replace('/[\\\\\/:*?"<>|]+/', '-', $docNo)).'.xlsx';
+        $content = $sheet->toString();
+
+        return response()->streamDownload(function () use ($content) {
+            echo $content;
+        }, $filename, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        ]);
     }
 
     // ───────────────────────────────────────────────────────────────────────

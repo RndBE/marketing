@@ -172,6 +172,14 @@
                 </div>
             </details>
 
+            <a href="{{ route('penawaran.excel', $pdfRouteKey) }}"
+                data-download-loading
+                data-loading-label="Menyiapkan Excel..."
+                data-download-timeout="30000"
+                class="inline-flex items-center gap-2 rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-2.5 text-sm font-semibold text-emerald-700 transition-colors hover:bg-emerald-100">
+                Download Excel
+            </a>
+
             <a href="{{ route('invoices.create_from_penawaran', $penawaran->id) }}"
                 class="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold hover:bg-slate-50">
                 Buat Invoice

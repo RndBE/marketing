@@ -98,6 +98,7 @@ Route::middleware(['auth'])->group(function () {
         // View specific (setelah /create)
         Route::get('/{penawaran}', [PenawaranController::class, 'show'])->name('show');
         Route::get('/{penawaran}/pdf', [PenawaranController::class, 'downloadPdf'])->name('pdf');
+        Route::get('/{penawaran}/excel', [PenawaranController::class, 'downloadItemsExcel'])->name('excel');
         Route::post('/{penawaran}/visibility', [PenawaranController::class, 'updateVisibility'])
             ->middleware('superadmin')
             ->name('visibility.update');
