@@ -117,7 +117,41 @@ test('penawaran item list can be downloaded as xlsx', function () {
         ->toContain('<v>25174800</v>');
 });
 
-test('penawaran item xlsx never exposes the base price of a detail', function () {
+function penawaranExcelRowXml(string $sheetXml, string $needle): string
+{
+    preg_match_all('#<row [^>]*>.*?</row>#s', $sheetXml, $rows);
+
+    foreach ($rows[0] as $row) {
+        if (str_contains($row, $needle)) {
+            return $row;
+        }
+    }
+
+    return '';
+}
+
+test('penawaran item xlsx lists each rincian with qty, unit, price and subtotal', function () {
+    [$user, $penawaran] = penawaranExcelFixture();
+
+    $xlsx = $this->actingAs($user)
+        ->get(route('penawaran.excel', $penawaran->pdfRouteKey()))
+        ->streamedContent();
+    $sheet = penawaranExcelSheetXml($xlsx);
+
+    // Harga rincian sudah termasuk markup item 1,2 (5.000.000 -> 6.000.000, 2.000.000 -> 2.400.000),
+    // sama dengan PDF Pricelist + Total, jadi jumlahnya 8.400.000 = harga satuan item.
+    $sensor = penawaranExcelRowXml($sheet, 'a. Sensor Radar - IP68');
+    expect($sensor)
+        ->toContain('<v>1</v>')
+        ->toContain('>unit</t>')
+        ->toContain('<v>6000000</v>');
+    expect(substr_count($sensor, '<v>6000000</v>'))->toBe(2);
+
+    $logger = penawaranExcelRowXml($sheet, 'b. Logger');
+    expect(substr_count($logger, '<v>2400000</v>'))->toBe(2);
+});
+
+test('penawaran item xlsx never exposes the raw base price of a detail', function () {
     [$user, $penawaran] = penawaranExcelFixture();
 
     $xlsx = $this->actingAs($user)
@@ -128,6 +162,25 @@ test('penawaran item xlsx never exposes the base price of a detail', function ()
         ->not->toContain('<v>5000000</v>')
         ->not->toContain('<v>2000000</v>')
         ->not->toContain('<v>7000000</v>');
+});
+
+test('penawaran item xlsx leaves a rincian without price empty', function () {
+    [$user, $penawaran] = penawaranExcelFixture();
+    PenawaranItemDetail::create([
+        'penawaran_item_id' => $penawaran->items()->first()->id,
+        'urutan' => 3,
+        'nama' => 'Garansi satu tahun',
+        'qty' => 1,
+        'satuan' => 'paket',
+        'harga' => 0,
+    ]);
+
+    $xlsx = $this->actingAs($user)
+        ->get(route('penawaran.excel', $penawaran->pdfRouteKey()))
+        ->streamedContent();
+
+    $row = penawaranExcelRowXml(penawaranExcelSheetXml($xlsx), 'c. Garansi satu tahun');
+    expect($row)->not->toBe('')->not->toContain('<v>')->not->toContain('>paket</t>');
 });
 
 test('penawaran item xlsx drops the discount column when nothing is discounted', function () {

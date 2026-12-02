@@ -1851,10 +1851,12 @@ class PenawaranController extends Controller
     }
 
     /**
-     * Excel berisi daftar item satu penawaran, sama dengan tabel item di PDF mode Full:
-     * volume, satuan, harga satuan, diskon, total per item, lalu ringkasan totalnya.
-     * Harga dasar dan markup sengaja tidak ikut keluar (mode Pricelist PDF mencetak
-     * harga modal detail, file ini tidak).
+     * Excel berisi daftar item satu penawaran: volume, satuan, harga satuan, diskon dan
+     * total per item, catatan, rincian (detail) di bawah tiap item dengan qty, satuan,
+     * harga, dan subtotalnya, lalu ringkasan totalnya.
+     * Angka rincian memakai hitungan PDF mode Pricelist + Total, yaitu sudah termasuk
+     * markup, jadi jumlah rincian sama dengan harga satuan item. Harga dasar mentah dan
+     * markup tidak pernah dikeluarkan.
      */
     public function downloadItemsExcel(string $penawaran)
     {
@@ -1879,7 +1881,9 @@ class PenawaranController extends Controller
         $itemCenter = ['border' => true, 'align' => 'center', 'bold' => true, 'fill' => 'F1F5F9'];
         $itemMoney = ['border' => true, 'align' => 'right', 'fmt' => 'money', 'bold' => true, 'fill' => 'F1F5F9'];
         $noteText = ['border' => true, 'wrap' => true, 'italic' => true, 'color' => '64748B'];
-        $detailText = ['border' => true, 'wrap' => true, 'color' => '334155'];
+        $detailText = ['border' => true, 'wrap' => true, 'color' => '64748B'];
+        $detailCenter = ['border' => true, 'align' => 'center', 'color' => '64748B'];
+        $detailMoney = ['border' => true, 'align' => 'right', 'fmt' => 'money', 'color' => '64748B'];
         $blank = ['border' => true];
         $sumLabel = ['border' => true, 'bold' => true, 'align' => 'right'];
         $sumMoney = ['border' => true, 'bold' => true, 'align' => 'right', 'fmt' => 'money'];
@@ -1946,10 +1950,31 @@ class PenawaranController extends Controller
                 $sheet->addRow([['v' => null, 's' => $blank], ['v' => (string) $item->catatan, 's' => $noteText], ...$fillerCells()]);
             }
 
+            $itemMarkup = $item->resolvedMarkup();
             foreach ($item->details as $di => $detail) {
                 $text = $detailLabel($di).'. '.$detail->nama
                     .(! empty($detail->spesifikasi) ? ' - '.$detail->spesifikasi : '');
-                $sheet->addRow([['v' => null, 's' => $blank], ['v' => $text, 's' => $detailText], ...$fillerCells()]);
+
+                // Sama dengan PDF Pricelist + Total: harga rincian sudah termasuk markup detail
+                // dan markup item. Rincian tanpa harga dibiarkan kosong.
+                $detailPrice = (int) round($detail->calcUnitPrice() * $itemMarkup);
+                $detailSubtotal = (int) round($detail->calcSubtotal() * $itemMarkup);
+                $hasAmount = $detailPrice > 0 || $detailSubtotal > 0;
+                $detailQty = (float) ($detail->qty ?? 0);
+                $showQty = $hasAmount && $detailQty > 0;
+
+                $row = [
+                    ['v' => null, 's' => $blank],
+                    ['v' => $text, 's' => $detailText],
+                    ['v' => $showQty ? $detailQty : null, 's' => $detailCenter],
+                    ['v' => $showQty && $detail->satuan ? (string) $detail->satuan : null, 's' => $detailCenter],
+                    ['v' => $hasAmount ? $detailPrice : null, 's' => $detailMoney],
+                ];
+                if ($hasItemDiscount) {
+                    $row[] = ['v' => null, 's' => $blank];
+                }
+                $row[] = ['v' => $hasAmount ? $detailSubtotal : null, 's' => $detailMoney];
+                $sheet->addRow($row);
             }
         }
 
