@@ -8,6 +8,13 @@ class Komponen extends Model
 {
     protected $table = 'komponen';
 
+    /**
+     * Kenaikan untuk tampilan "Komponen +20%". Harga naik tidak disimpan di tabel:
+     * selalu dihitung dari `harga` (Komponen Origin), jadi mengubah harga origin
+     * otomatis mengubah harga naiknya juga.
+     */
+    public const PERSEN_NAIK = 20;
+
     protected $fillable = [
         'company_id',
         'kode',
@@ -27,5 +34,11 @@ class Komponen extends Model
     public function company()
     {
         return $this->belongsTo(Company::class);
+    }
+
+    /** Harga origin dinaikkan PERSEN_NAIK persen, dibulatkan ke rupiah terdekat. */
+    public function hargaNaik(): int
+    {
+        return (int) round((int) $this->harga * (100 + self::PERSEN_NAIK) / 100);
     }
 }

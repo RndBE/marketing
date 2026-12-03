@@ -211,6 +211,7 @@ Route::middleware(['auth'])->group(function () {
     */
     Route::prefix('komponen')->name('komponen.')->middleware('permission:manage-pricelist')->group(function () {
         Route::get('/', [KomponenController::class, 'index'])->name('index');
+        Route::get('/naik-20', [KomponenController::class, 'naik'])->name('naik');
         Route::post('/', [KomponenController::class, 'store'])->name('store');
         Route::post('/bulk-import', [KomponenController::class, 'bulkImport'])->name('bulk-import');
         Route::delete('/bulk-delete', [KomponenController::class, 'bulkDelete'])->name('bulk-delete');

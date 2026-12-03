@@ -3,7 +3,7 @@
 @section('content')
     <div class="w-full">
         <div class="flex items-center justify-between mb-3">
-            <h1 class="text-xl font-bold">Komponen Produk</h1>
+            <h1 class="text-xl font-bold">Komponen Origin</h1>
             <div class="flex gap-2">
                 <button onclick="openImportModal()"
                     class="rounded-xl bg-white  border border-slate-200 bg-slate-100 px-4 py-2.5 text-sm font-semibold hover:bg-slate-200">
@@ -15,6 +15,8 @@
                 </button>
             </div>
         </div>
+
+        @include('komponen.partials.tabs')
 
         <form method="GET" class="mb-4">
             <div class="flex gap-2">

@@ -398,8 +398,14 @@
 
                     <a href="{{ route('komponen.index') }}"
                         class="flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-medium
-                                                                    {{ request()->routeIs('komponen.*') ? 'bg-slate-900 text-white' : 'text-slate-700 hover:bg-slate-100' }}">
-                        <span>Komponen</span>
+                                                                    {{ request()->routeIs('komponen.*') && !request()->routeIs('komponen.naik') ? 'bg-slate-900 text-white' : 'text-slate-700 hover:bg-slate-100' }}">
+                        <span>Komponen Origin</span>
+                    </a>
+
+                    <a href="{{ route('komponen.naik') }}"
+                        class="flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-medium
+                                                                    {{ request()->routeIs('komponen.naik') ? 'bg-slate-900 text-white' : 'text-slate-700 hover:bg-slate-100' }}">
+                        <span>Komponen +{{ \App\Models\Komponen::PERSEN_NAIK }}%</span>
                     </a>
                 </div>
             </div>

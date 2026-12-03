@@ -112,6 +112,47 @@ test('komponen index shows management actions for active components from every c
         ->assertSee("data-id=\"{$ownedActive->id}\"", false);
 });
 
+test('komponen naik view shows origin price and price raised by 20 percent', function () {
+    $company = komponenTestCompany('KOMP-NAIK');
+    $user = komponenUserWithPricelistPermission($company);
+
+    $komponen = Komponen::create([
+        'company_id' => $company->id,
+        'kode' => 'NAIK-ONE',
+        'nama' => 'Datalogger Naik',
+        'satuan' => 'Unit',
+        'harga' => 56194737,
+        'is_active' => true,
+    ]);
+    Komponen::create([
+        'company_id' => $company->id,
+        'kode' => 'NAIK-OFF',
+        'nama' => 'Komponen Naik Nonaktif',
+        'satuan' => 'Unit',
+        'harga' => 1000,
+        'is_active' => false,
+    ]);
+
+    // 56.194.737 x 1,2 = 67.433.684,4 -> dibulatkan ke 67.433.684
+    expect($komponen->hargaNaik())->toBe(67433684);
+
+    $this->actingAs($user)->get(route('komponen.naik'))
+        ->assertOk()
+        ->assertSee('Komponen +20%')
+        ->assertSee('Datalogger Naik')
+        ->assertSee('Rp 56.194.737')
+        ->assertSee('Rp 67.433.684')
+        ->assertDontSee('Komponen Naik Nonaktif')
+        // hanya baca: tidak ada tombol edit/hapus komponen
+        ->assertDontSee("data-id=\"{$komponen->id}\"", false)
+        ->assertDontSee(route('komponen.destroy', $komponen), false);
+
+    $this->actingAs($user)->get(route('komponen.index'))
+        ->assertOk()
+        ->assertSee('Komponen Origin')
+        ->assertSee(route('komponen.naik'), false);
+});
+
 test('user with pricelist permission can update and delete components from another company', function () {
     $companyOne = komponenTestCompany('KOMP-CRUD-ONE');
     $companyTwo = komponenTestCompany('KOMP-CRUD-TWO');

@@ -10,6 +10,25 @@ class KomponenController extends Controller
 {
     public function index(Request $request)
     {
+        [$komponen, $q, $perPage] = $this->daftarAktif($request);
+
+        return view('komponen.index', compact('komponen', 'q', 'perPage'));
+    }
+
+    /**
+     * Tampilan "Komponen +20%": daftar yang sama dengan Komponen Origin, hanya
+     * baca, dengan harga yang sudah dinaikkan. Ubah harga tetap di Komponen Origin.
+     */
+    public function naik(Request $request)
+    {
+        [$komponen, $q, $perPage] = $this->daftarAktif($request);
+        $persenNaik = Komponen::PERSEN_NAIK;
+
+        return view('komponen.naik', compact('komponen', 'q', 'perPage', 'persenNaik'));
+    }
+
+    private function daftarAktif(Request $request): array
+    {
         $q = trim((string) $request->query('q', ''));
         $perPage = (int) $request->query('per_page', 20);
         if (!in_array($perPage, [10, 15, 25, 50, 100]))
@@ -30,7 +49,7 @@ class KomponenController extends Controller
             ->paginate($perPage)
             ->withQueryString();
 
-        return view('komponen.index', compact('komponen', 'q', 'perPage'));
+        return [$komponen, $q, $perPage];
     }
 
     public function store(Request $request)
