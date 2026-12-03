@@ -1,8 +1,12 @@
-{{-- Pindah antara Komponen Origin dan Komponen +20%. Pencarian ikut dibawa. --}}
+{{--
+    Pindah antara Komponen Origin dan Komponen Sekarang. Pencarian ikut dibawa.
+    Hanya muncul untuk pemegang izin view-harga-sekarang; yang lain cukup melihat origin.
+--}}
+@if (auth()->user()?->hasPermission('view-harga-sekarang'))
 @php
     $tabKomponen = [
         ['route' => 'komponen.index', 'label' => 'Komponen Origin'],
-        ['route' => 'komponen.naik', 'label' => 'Komponen +' . \App\Models\Komponen::PERSEN_NAIK . '%'],
+        ['route' => 'komponen.sekarang', 'label' => 'Komponen Sekarang'],
     ];
     $kueriTab = array_filter(['q' => request('q'), 'per_page' => request('per_page')]);
 @endphp
@@ -14,3 +18,4 @@
         </a>
     @endforeach
 </div>
+@endif

@@ -54,6 +54,8 @@
         </div>
     </div>
 
+    @include('price_list.partials.tabs', ['product' => $product])
+
     <div class="grid grid-cols-1 lg:grid-cols-1 gap-4">
         <div class="lg:col-span-2 space-y-4">
             <div class="rounded-2xl border border-slate-200 bg-white p-5">

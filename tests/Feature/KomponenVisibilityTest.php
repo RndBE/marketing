@@ -112,9 +112,15 @@ test('komponen index shows management actions for active components from every c
         ->assertSee("data-id=\"{$ownedActive->id}\"", false);
 });
 
-test('komponen naik view shows origin price and price raised by 20 percent', function () {
+test('komponen sekarang view shows origin price and the raised price without naming the percent', function () {
     $company = komponenTestCompany('KOMP-NAIK');
     $user = komponenUserWithPricelistPermission($company);
+    $roleSekarang = Role::create(['name' => 'Akses Harga Sekarang', 'slug' => 'akses-harga-sekarang-' . uniqid()]);
+    $roleSekarang->permissions()->attach(Permission::firstOrCreate(
+        ['slug' => 'view-harga-sekarang'],
+        ['name' => 'Lihat Harga Sekarang', 'group' => 'Price List']
+    )->id);
+    $user->roles()->attach($roleSekarang->id);
 
     $komponen = Komponen::create([
         'company_id' => $company->id,
@@ -136,9 +142,11 @@ test('komponen naik view shows origin price and price raised by 20 percent', fun
     // 56.194.737 x 1,2 = 67.433.684,4 -> dibulatkan ke 67.433.684
     expect($komponen->hargaNaik())->toBe(67433684);
 
-    $this->actingAs($user)->get(route('komponen.naik'))
+    $this->actingAs($user)->get(route('komponen.sekarang'))
         ->assertOk()
-        ->assertSee('Komponen +20%')
+        ->assertSee('Komponen Sekarang')
+        ->assertSee('Harga Sekarang')
+        ->assertDontSee('20%')
         ->assertSee('Datalogger Naik')
         ->assertSee('Rp 56.194.737')
         ->assertSee('Rp 67.433.684')
@@ -150,7 +158,8 @@ test('komponen naik view shows origin price and price raised by 20 percent', fun
     $this->actingAs($user)->get(route('komponen.index'))
         ->assertOk()
         ->assertSee('Komponen Origin')
-        ->assertSee(route('komponen.naik'), false);
+        ->assertSee(route('komponen.sekarang'), false)
+        ->assertDontSee('20%');
 });
 
 test('user with pricelist permission can update and delete components from another company', function () {

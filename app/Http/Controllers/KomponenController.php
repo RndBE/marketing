@@ -16,15 +16,15 @@ class KomponenController extends Controller
     }
 
     /**
-     * Tampilan "Komponen +20%": daftar yang sama dengan Komponen Origin, hanya
-     * baca, dengan harga yang sudah dinaikkan. Ubah harga tetap di Komponen Origin.
+     * Tampilan "Komponen Sekarang": daftar yang sama dengan Komponen Origin, hanya
+     * baca, dengan harga yang sudah dinaikkan (Komponen::PERSEN_NAIK). Persennya
+     * sengaja tidak ditulis di halaman. Ubah harga tetap di Komponen Origin.
      */
-    public function naik(Request $request)
+    public function sekarang(Request $request)
     {
         [$komponen, $q, $perPage] = $this->daftarAktif($request);
-        $persenNaik = Komponen::PERSEN_NAIK;
 
-        return view('komponen.naik', compact('komponen', 'q', 'perPage', 'persenNaik'));
+        return view('komponen.sekarang', compact('komponen', 'q', 'perPage'));
     }
 
     private function daftarAktif(Request $request): array

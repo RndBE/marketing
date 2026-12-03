@@ -14,6 +14,37 @@ class PriceListController extends Controller
 {
     public function index(Request $request)
     {
+        [$data, $q, $perPage] = $this->daftarBundle($request);
+
+        return view('price_list.index', compact('data', 'q', 'perPage'));
+    }
+
+    /**
+     * Tampilan "Bundle Sekarang": daftar bundle yang sama, hanya baca, dengan
+     * harga tiap rincian dinaikkan memakai aturan Komponen Sekarang. Data bundle
+     * tidak diubah; penawaran dari bundle tetap memakai harga origin.
+     */
+    public function sekarang(Request $request)
+    {
+        [$data, $q, $perPage] = $this->daftarBundle($request, true);
+
+        return view('price_list.sekarang', compact('data', 'q', 'perPage'));
+    }
+
+    public function showSekarang(Product $product)
+    {
+        $product->load(['details' => fn($q) => $q->orderBy('urutan')]);
+
+        $unitPrice = 0;
+        foreach ($product->details as $d) {
+            $unitPrice += $d->hargaSekarang();
+        }
+
+        return view('price_list.show_sekarang', compact('product', 'unitPrice'));
+    }
+
+    private function daftarBundle(Request $request, bool $denganRincian = false): array
+    {
         $q = trim((string) $request->query('q', ''));
         $perPage = (int) $request->query('per_page', 15);
         if (!in_array($perPage, [10, 15, 25, 50, 100]))
@@ -22,6 +53,7 @@ class PriceListController extends Controller
         $data = Product::query()
             ->withCount('details')
             ->withSum('details', 'subtotal')
+            ->when($denganRincian, fn ($query) => $query->with('details:id,product_id,urutan,qty,harga'))
             ->when($q !== '', function ($query) use ($q) {
                 $query->where(function ($nested) use ($q) {
                     $nested->where('nama', 'like', "%{$q}%")
@@ -34,7 +66,7 @@ class PriceListController extends Controller
             ->paginate($perPage)
             ->withQueryString();
 
-        return view('price_list.index', compact('data', 'q', 'perPage'));
+        return [$data, $q, $perPage];
     }
 
     public function create()

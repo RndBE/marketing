@@ -29,4 +29,15 @@ class ProductDetail extends Model
     {
         return $this->belongsTo(Product::class, 'product_id');
     }
+
+    /** Harga satuan untuk tampilan Bundle Sekarang; tidak disimpan. */
+    public function hargaSekarang(): int
+    {
+        return Komponen::hargaSekarangDari((int) ($this->harga ?? 0));
+    }
+
+    public function subtotalSekarang(): int
+    {
+        return (int) round((float) ($this->qty ?? 0) * $this->hargaSekarang());
+    }
 }

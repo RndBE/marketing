@@ -3,9 +3,9 @@
 @section('content')
     <div class="w-full">
         <div class="mb-3">
-            <h1 class="text-xl font-bold">Komponen +{{ $persenNaik }}%</h1>
+            <h1 class="text-xl font-bold">Komponen Sekarang</h1>
             <p class="mt-1 text-sm text-slate-500">
-                Harga = harga Komponen Origin + {{ $persenNaik }}%, dibulatkan ke rupiah terdekat.
+                Harga Sekarang dihitung otomatis dari harga Komponen Origin.
                 Tampilan ini hanya baca; untuk mengubah harga, edit di Komponen Origin.
             </p>
         </div>
@@ -31,7 +31,7 @@
                         <th class="px-4 py-3 text-left">Perusahaan</th>
                         <th class="px-4 py-3 text-left">Satuan</th>
                         <th class="px-4 py-3 text-right">Harga Origin</th>
-                        <th class="px-4 py-3 text-right">Harga +{{ $persenNaik }}%</th>
+                        <th class="px-4 py-3 text-right">Harga Sekarang</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y">

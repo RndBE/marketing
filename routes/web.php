@@ -191,10 +191,15 @@ Route::middleware(['auth'])->group(function () {
     */
     Route::prefix('price-list')->name('price_list.')->middleware('permission:manage-pricelist')->group(function () {
         Route::get('/', [PriceListController::class, 'index'])->name('index');
+        // Harga Sekarang hanya untuk pemegang izin view-harga-sekarang (di atas manage-pricelist).
+        Route::get('/sekarang', [PriceListController::class, 'sekarang'])->name('sekarang')
+            ->middleware('permission:view-harga-sekarang');
         Route::get('/create', [PriceListController::class, 'create'])->name('create');
         Route::post('/', [PriceListController::class, 'store'])->name('store');
         Route::post('/bulk-import', [PriceListController::class, 'bulkImport'])->name('bulk-import');
         Route::get('/{product}', [PriceListController::class, 'show'])->name('show');
+        Route::get('/{product}/sekarang', [PriceListController::class, 'showSekarang'])->name('show_sekarang')
+            ->middleware('permission:view-harga-sekarang');
         Route::get('/{product}/edit', [PriceListController::class, 'edit'])->name('edit');
         Route::put('/{product}', [PriceListController::class, 'update'])->name('update');
         Route::delete('/{product}', [PriceListController::class, 'destroy'])->name('destroy');
@@ -211,7 +216,8 @@ Route::middleware(['auth'])->group(function () {
     */
     Route::prefix('komponen')->name('komponen.')->middleware('permission:manage-pricelist')->group(function () {
         Route::get('/', [KomponenController::class, 'index'])->name('index');
-        Route::get('/naik-20', [KomponenController::class, 'naik'])->name('naik');
+        Route::get('/sekarang', [KomponenController::class, 'sekarang'])->name('sekarang')
+            ->middleware('permission:view-harga-sekarang');
         Route::post('/', [KomponenController::class, 'store'])->name('store');
         Route::post('/bulk-import', [KomponenController::class, 'bulkImport'])->name('bulk-import');
         Route::delete('/bulk-delete', [KomponenController::class, 'bulkDelete'])->name('bulk-delete');

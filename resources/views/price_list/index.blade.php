@@ -23,6 +23,8 @@
         </div>
     </div>
 
+    @include('price_list.partials.tabs')
+
     <form class="mb-4" method="GET">
         <div class="flex gap-2">
             <input name="q" value="{{ $q }}"

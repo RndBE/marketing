@@ -386,7 +386,7 @@
                 <div x-show="pricelist" x-collapse style="{{ $sidebarPanelStyle('pricelist') }}" class="mt-1 space-y-1">
                     <a href="{{ route('price_list.index') }}"
                         class="flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-medium
-                                                                    {{ request()->routeIs('price_list.index') ? 'bg-slate-900 text-white' : 'text-slate-700 hover:bg-slate-100' }}">
+                                                                    {{ request()->routeIs('price_list.index', 'price_list.sekarang', 'price_list.show_sekarang') ? 'bg-slate-900 text-white' : 'text-slate-700 hover:bg-slate-100' }}">
                         <span>Daftar Bundle</span>
                     </a>
 
@@ -398,15 +398,17 @@
 
                     <a href="{{ route('komponen.index') }}"
                         class="flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-medium
-                                                                    {{ request()->routeIs('komponen.*') && !request()->routeIs('komponen.naik') ? 'bg-slate-900 text-white' : 'text-slate-700 hover:bg-slate-100' }}">
+                                                                    {{ request()->routeIs('komponen.*') && !request()->routeIs('komponen.sekarang') ? 'bg-slate-900 text-white' : 'text-slate-700 hover:bg-slate-100' }}">
                         <span>Komponen Origin</span>
                     </a>
 
-                    <a href="{{ route('komponen.naik') }}"
+                    @if(auth()->user()->hasPermission('view-harga-sekarang'))
+                    <a href="{{ route('komponen.sekarang') }}"
                         class="flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-medium
-                                                                    {{ request()->routeIs('komponen.naik') ? 'bg-slate-900 text-white' : 'text-slate-700 hover:bg-slate-100' }}">
-                        <span>Komponen +{{ \App\Models\Komponen::PERSEN_NAIK }}%</span>
+                                                                    {{ request()->routeIs('komponen.sekarang') ? 'bg-slate-900 text-white' : 'text-slate-700 hover:bg-slate-100' }}">
+                        <span>Komponen Sekarang</span>
                     </a>
+                    @endif
                 </div>
             </div>
         @endif
