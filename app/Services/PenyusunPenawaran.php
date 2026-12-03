@@ -192,12 +192,14 @@ final class PenyusunPenawaran
             'discount_value' => $data['diskon']['nilai'] ?? null,
         ]);
 
+        // Rincian bawaan bundle memakai harga Sekarang (harga origin price list yang
+        // sudah dinaikkan), bukan harga origin yang tersimpan di product_details.
         $rincian = $data['rincian'] ?? $product?->details->map(fn ($pd) => [
             'nama' => $pd->nama,
             'spesifikasi' => $pd->spesifikasi,
             'qty' => $pd->qty,
             'satuan' => $pd->satuan,
-            'harga' => $pd->harga,
+            'harga' => $pd->hargaSekarang(),
         ])->all() ?? [];
 
         foreach (array_values($rincian) as $i => $detail) {

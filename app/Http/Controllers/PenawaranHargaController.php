@@ -66,19 +66,9 @@ class PenawaranHargaController extends Controller
             ->orderBy('nama')
             ->with('details')
             ->get();
+        // Bundle yang dipilih untuk dokumen baru memakai harga Sekarang.
         $bundleProducts = $products->map(function ($p) {
-            $unit = 0;
-            foreach ($p->details as $d) {
-                $harga = (int) ($d->harga ?? 0);
-                if ($harga <= 0) {
-                    $qty = (float) ($d->qty ?? 1);
-                    $sub = (int) ($d->subtotal ?? 0);
-                    if ($sub > 0 && $qty > 0) {
-                        $harga = (int) round($sub / $qty);
-                    }
-                }
-                $unit += $harga;
-            }
+            $unit = $p->hargaSatuanSekarang();
 
             return [
                 'id' => $p->id,
@@ -651,19 +641,9 @@ class PenawaranHargaController extends Controller
             ->orderBy('nama')
             ->with('details')
             ->get();
+        // Bundle yang dipilih untuk dokumen baru memakai harga Sekarang.
         $bundleProducts = $products->map(function ($p) {
-            $unit = 0;
-            foreach ($p->details as $d) {
-                $harga = (int) ($d->harga ?? 0);
-                if ($harga <= 0) {
-                    $qty = (float) ($d->qty ?? 1);
-                    $sub = (int) ($d->subtotal ?? 0);
-                    if ($sub > 0 && $qty > 0) {
-                        $harga = (int) round($sub / $qty);
-                    }
-                }
-                $unit += $harga;
-            }
+            $unit = $p->hargaSatuanSekarang();
 
             return [
                 'id' => $p->id,
@@ -1208,7 +1188,8 @@ class PenawaranHargaController extends Controller
                     $u = 1;
                     foreach ($product->details as $pd) {
                         $qtyD = (float) ($pd->qty ?? 1);
-                        $hargaD = (int) ($pd->harga ?? 0);
+                        // Penawaran baru dari bundle memakai harga Sekarang.
+                        $hargaD = $pd->hargaSekarang();
                         $subD = (int) round($qtyD * $hargaD);
 
                         PenawaranItemDetail::create([

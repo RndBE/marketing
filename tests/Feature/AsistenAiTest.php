@@ -108,7 +108,7 @@ test('sales: asisten mencari harga, menunggu konfirmasi, lalu membuat penawaran 
         ->assertJsonPath('status', 'lanjut')
         ->assertJsonPath('item.1.blok.1.jenis', 'penawaran')
         ->assertJsonPath('item.1.blok.1.no_dokumen', fn ($no) => str_starts_with($no, '001/SPH'))
-        ->assertJsonPath('item.1.blok.1.total', 120_000_000);
+        ->assertJsonPath('item.1.blok.1.total', 144_000_000); // 3 x 48jt (harga Sekarang bundle)
 
     // Klik ganda tidak membuat penawaran kedua.
     $this->postJson(route('asisten.setujui', $id))->assertOk();
@@ -153,7 +153,7 @@ test('model strict: parameter opsional boleh null dan nilai pengisi dibuang sebe
     $penawaran = Penawaran::with('items.details')->sole();
     expect($penawaran->id_pic)->toBeNull()
         ->and($penawaran->items->sole()->details->pluck('nama')->all())->toBe(['Datalogger BL-110', 'Sensor Radar'])
-        ->and($penawaran->calcItemsSubtotal())->toBe(80_000_000);
+        ->and($penawaran->calcItemsSubtotal())->toBe(96_000_000); // 2 x 48jt (harga Sekarang)
 
     $skema = collect(routerKiriman()[0]['tools'])->firstWhere('function.name', 'buat-penawaran')['function']['parameters'];
     expect($skema['properties']['judul']['type'])->toBe('string')
@@ -210,7 +210,7 @@ test('direksi: ringkasan-crm berjalan tanpa argumen dan menghitung penawaran sem
 
     $hasil = json_decode(AsistenPercakapan::find($id)->pesan[2]['content'], true);
     expect($hasil['penawaran']['jumlah'])->toBe(1)
-        ->and($hasil['penawaran']['nilai'])->toBe(80_000_000)
+        ->and($hasil['penawaran']['nilai'])->toBe(96_000_000)
         ->and($hasil['per_sales'][0]['sales'])->toBe($sales->name);
 });
 

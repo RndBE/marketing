@@ -20,8 +20,9 @@ test('buat-penawaran membuat penawaran lengkap dengan bundle, item custom dari k
             ['judul' => 'Catu daya tambahan', 'rincian' => [['komponen_id' => $komponen->id, 'qty' => 2]]],
         ],
     ])->assertOk()->assertHasNoErrors()
-        // (3 x 40jt + 2 x 1,5jt) - 10% = 110,7jt; + PPN 11% = 122.877.000
-        ->assertSee(['"dpp":110700000', '"total":122877000']);
+        // Bundle memakai harga Sekarang: 40jt origin -> 48jt. Komponen katalog tetap origin.
+        // (3 x 48jt + 2 x 1,5jt) - 10% = 132,3jt; + PPN 11% = 146.853.000
+        ->assertSee(['"dpp":132300000', '"total":146853000']);
 
     $penawaran = Penawaran::with(['docNumber', 'items.details', 'approval.steps', 'cover', 'validity', 'signatures'])->sole();
 
@@ -38,7 +39,7 @@ test('buat-penawaran membuat penawaran lengkap dengan bundle, item custom dari k
 
     expect($itemBundle->tipe)->toBe('bundle')
         ->and($itemBundle->details->pluck('nama')->all())->toBe(['Datalogger BL-110', 'Sensor Radar'])
-        ->and($itemBundle->subtotal)->toBe(120_000_000)
+        ->and($itemBundle->subtotal)->toBe(144_000_000)
         ->and($itemCustom->tipe)->toBe('custom')
         ->and($itemCustom->details->first()->only(['nama', 'harga', 'subtotal']))
         ->toBe(['nama' => 'MPPT Solar Charger 30A', 'harga' => 1_500_000, 'subtotal' => 3_000_000]);
@@ -67,7 +68,7 @@ test('cari-bundle menemukan bundle lewat rinciannya dan cari-penawaran-serupa ha
     $rekan = mcpSales($user->company);
 
     PenawaranServer::actingAs($user)->tool(CariBundle::class, ['q' => 'awlr radar'])
-        ->assertOk()->assertSee(['"id":'.$bundle->id, '"harga_per_unit":40000000']);
+        ->assertOk()->assertSee(['"id":'.$bundle->id, '"harga_per_unit":48000000']);
 
     foreach ([$user, $rekan] as $pemilik) {
         PenawaranServer::actingAs($pemilik)->tool(BuatPenawaran::class, [
@@ -99,7 +100,7 @@ test('form web store dan addBundle tetap menghasilkan penawaran yang sama lewat 
     $item = $penawaran->items()->with('details')->sole();
     expect($item->judul)->toBe('Beacon Data logger AWLR')
         ->and($item->details)->toHaveCount(2)
-        ->and($item->subtotal)->toBe(80_000_000);
+        ->and($item->subtotal)->toBe(96_000_000);
 });
 
 test('mcp:token membuat dan mencabut token', function () {

@@ -54,14 +54,14 @@ class CariBundle extends Tool
             'satuan' => $p->satuan,
             'deskripsi' => Str::limit((string) $p->deskripsi, 300),
             'dipakai_di_penawaran' => (int) $p->dipakai,
-            // Sama dengan hitungan saat bundle ditambahkan ke penawaran.
-            'harga_per_unit' => $p->details->sum(fn ($d) => (int) round((float) ($d->qty ?? 1) * (int) $d->harga)),
+            // Sama dengan hitungan saat bundle ditambahkan ke penawaran: harga Sekarang.
+            'harga_per_unit' => $p->details->sum(fn ($d) => (int) round((float) ($d->qty ?? 1) * $d->hargaSekarang())),
             'rincian' => $p->details->map(fn ($d) => [
                 'nama' => $d->nama,
                 'spesifikasi' => Str::limit((string) $d->spesifikasi, 200),
                 'qty' => (float) ($d->qty ?? 1),
                 'satuan' => $d->satuan,
-                'harga' => (int) $d->harga,
+                'harga' => $d->hargaSekarang(),
             ])->all(),
         ])->all()]);
     }
