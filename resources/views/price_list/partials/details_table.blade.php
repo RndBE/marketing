@@ -18,6 +18,10 @@
     };
     $unitPrice = $product->details->sum($subtotalBaris);
     $kolom = $sekarang ? 9 : 8;
+    // Hapus di Origin hanya mengosongkan harga origin; di Sekarang menghapus dari keduanya.
+    $teksHapus = $sekarang
+        ? ' akan dihapus permanen dari Bundle Sekarang dan Bundle Origin.'
+        : ($bolehSekarang ? ' akan dihapus dari Bundle Origin saja dan tetap ada di Bundle Sekarang.' : ' akan dihapus.');
 @endphp
 
 <div class="flex items-center justify-between mb-2">
@@ -55,7 +59,7 @@
 
                 {{-- VIEW ROW --}}
                 <tr class="detail-row pl-detail-view-{{ $d->id }}" draggable="true" data-detail-id="{{ $d->id }}">
-                    <td class="px-3 py-2 text-slate-500 text-xs">{{ $d->urutan }}</td>
+                    <td class="px-3 py-2 text-slate-500 text-xs">{{ $loop->iteration }}</td>
                     <td class="px-3 py-2">
                         <div class="font-semibold">{{ $d->nama }}</div>
                     </td>
@@ -82,7 +86,7 @@
 
                 {{-- EDIT ROW --}}
                 <tr class="pl-detail-edit-{{ $d->id }} hidden bg-slate-50">
-                    <td class="px-2 py-2 text-slate-400 text-xs align-top pt-3">{{ $d->urutan }}</td>
+                    <td class="px-2 py-2 text-slate-400 text-xs align-top pt-3">{{ $loop->iteration }}</td>
                     <td class="px-2 py-1.5" colspan="{{ $kolom - 3 }}">
                         <form class="ajax-detail-form" id="pl-detail-form-{{ $d->id }}"
                             action="{{ route($sekarang ? 'price_list.details.update_sekarang' : 'price_list.details.update', [$product->id, $d->id]) }}" method="POST"
@@ -123,7 +127,7 @@
                             <form class="ajax-detail-form w-full"
                                 action="{{ route($sekarang ? 'price_list.details.delete_sekarang' : 'price_list.details.delete', [$product->id, $d->id]) }}" method="POST"
                                 data-method="DELETE" data-confirm-title="Hapus Item Bundle?"
-                                data-confirm-delete="Item {{ $d->nama }} akan dihapus secara permanen{{ $bolehSekarang ? ' dari Bundle Origin dan Bundle Sekarang' : '' }}. Tindakan ini tidak dapat dibatalkan.">
+                                data-confirm-delete="Item {{ $d->nama }}{{ $teksHapus }} Tindakan ini tidak dapat dibatalkan.">
                                 @csrf
                                 <button type="submit"
                                     class="w-full rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100">

@@ -17,8 +17,13 @@ use Illuminate\Validation\Rule;
  *   - Origin   (`harga`, `subtotal`) : pembanding, diedit di Edit Bundle Origin.
  *   - Sekarang (`harga_sekarang`)    : dipakai dokumen baru, diedit di Edit Bundle Sekarang.
  * Halaman Sekarang memakai rute *_sekarang (izin view-harga-sekarang). Aksi yang
- * dipakai kedua halaman (simpan bundle, hapus, duplikat) kembali ke halaman
- * Sekarang bila form mengirim `kembali=sekarang`.
+ * dipakai kedua halaman (simpan bundle, duplikat) kembali ke halaman Sekarang
+ * bila form mengirim `kembali=sekarang`.
+ *
+ * Rincian tanpa harga origin tidak tampil di halaman Origin, dan bundle yang
+ * semua rinciannya begitu tidak tampil di Bundle Origin. Hapus di Origin hanya
+ * mengosongkan harga origin (data tetap ada di Sekarang); hapus di Sekarang
+ * menghapus dari keduanya.
  */
 class PriceListController extends Controller
 {
@@ -69,6 +74,10 @@ class PriceListController extends Controller
             ->withCount('details')
             ->withSum('details', 'subtotal')
             ->when($denganRincian, fn ($query) => $query->with('details:id,product_id,urutan,qty,harga,harga_sekarang'))
+            // Bundle Origin: bundle kosong, atau yang masih punya rincian ber-harga origin.
+            ->when(! $denganRincian, fn ($query) => $query->where(fn ($ada) => $ada
+                ->whereDoesntHave('details')
+                ->orWhereHas('details', fn ($d) => $d->whereNotNull('harga'))))
             ->when($q !== '', function ($query) use ($q) {
                 $query->where(function ($nested) use ($q) {
                     $nested->where('nama', 'like', "%{$q}%")
@@ -151,7 +160,7 @@ class PriceListController extends Controller
 
     public function show(Product $product)
     {
-        $product->load(['details' => fn($q) => $q->orderBy('urutan')]);
+        $product->load(['details' => fn($q) => $q->whereNotNull('harga')->orderBy('urutan')]);
 
         $unitPrice = 0;
         foreach ($product->details as $d) {
@@ -173,9 +182,17 @@ class PriceListController extends Controller
 
     private function halamanEdit(Product $product, string $mode)
     {
-        $product->load(['details' => fn($q) => $q->orderBy('urutan')->orderBy('id')]);
+        $this->muatRincian($product, $mode);
 
         return view('price_list.edit', compact('product', 'mode'));
+    }
+
+    /** Rincian untuk tabel halaman; Origin hanya rincian yang punya harga origin. */
+    private function muatRincian(Product $product, string $mode): void
+    {
+        $product->load(['details' => fn ($q) => $q
+            ->when($mode === 'origin', fn ($q) => $q->whereNotNull('harga'))
+            ->orderBy('urutan')->orderBy('id')]);
     }
 
     public function update(Request $request, Product $product)
@@ -235,10 +252,40 @@ class PriceListController extends Controller
         return redirect()->route(self::HALAMAN_DETAIL[$this->modeKembali($request)], $product->id);
     }
 
-    public function destroy(Request $request, Product $product)
+    /**
+     * Hapus dari Bundle Origin: harga origin semua rincian dikosongkan, bundle
+     * tetap ada di Bundle Sekarang. Bundle tanpa rincian langsung dihapus.
+     */
+    public function destroy(Product $product)
+    {
+        if ($product->details()->exists()) {
+            $this->kosongkanHargaOrigin($product->details()->getQuery());
+        } else {
+            $product->delete();
+        }
+
+        return redirect()->route(self::HALAMAN_DAFTAR['origin']);
+    }
+
+    /** Hapus dari Bundle Sekarang: bundle hilang dari kedua halaman. */
+    public function destroySekarang(Product $product)
     {
         $product->delete();
-        return redirect()->route(self::HALAMAN_DAFTAR[$this->modeKembali($request)]);
+
+        return redirect()->route(self::HALAMAN_DAFTAR['sekarang']);
+    }
+
+    /**
+     * Kosongkan harga origin rincian. Harga Sekarang yang masih kosong diisi
+     * dulu dari origin supaya rincian tidak jadi Rp 0 di Bundle Sekarang.
+     */
+    private function kosongkanHargaOrigin($query): void
+    {
+        $query->whereNotNull('harga')->get()->each(fn (ProductDetail $d) => $d->update([
+            'harga_sekarang' => $d->harga_sekarang ?? Komponen::hargaSekarangDari((int) $d->harga),
+            'harga' => null,
+            'subtotal' => 0,
+        ]));
     }
 
     public function addDetail(Request $request, Product $product)
@@ -368,9 +415,13 @@ class PriceListController extends Controller
         if ((int) $detail->product_id !== (int) $product->id)
             abort(404);
 
-        $detail->delete();
-
-        $this->reorderDetails($product->id);
+        if ($mode === 'origin') {
+            // Hanya hilang dari Origin; rincian tetap ada di Bundle Sekarang.
+            $this->kosongkanHargaOrigin(ProductDetail::whereKey($detail->id));
+        } else {
+            $detail->delete();
+            $this->reorderDetails($product->id);
+        }
 
         if ($this->wantsPartial($request)) {
             return $this->partialRincian($product, $mode);
@@ -430,7 +481,7 @@ class PriceListController extends Controller
 
     private function partialRincian(Product $product, string $mode)
     {
-        $product->load(['details' => fn($q) => $q->orderBy('urutan')->orderBy('id')]);
+        $this->muatRincian($product, $mode);
 
         return view('price_list.partials.details_table', compact('product', 'mode'));
     }
@@ -447,19 +498,24 @@ class PriceListController extends Controller
             'ids.*' => ['integer'],
         ]);
 
-        $ids = $payload['ids'];
-        $count = ProductDetail::where('product_id', $product->id)
-            ->whereIn('id', $ids)
-            ->count();
+        $ids = array_map('intval', $payload['ids']);
+        $semua = ProductDetail::where('product_id', $product->id)
+            ->orderBy('urutan')->orderBy('id')
+            ->pluck('id')->map(fn ($id) => (int) $id)->all();
 
-        if ($count !== count($ids)) {
+        if (count(array_unique($ids)) !== count($ids) || array_diff($ids, $semua) !== []) {
             return response()->json(['message' => 'Data detail tidak valid.'], 422);
         }
 
+        // Tab Origin hanya mengirim rincian yang tampil di sana. Rincian lain
+        // tetap di posisinya; rincian yang dikirim mengisi posisi mereka sendiri
+        // sesuai urutan baru.
+        $antrean = $ids;
         $n = 1;
-        foreach ($ids as $id) {
+        foreach ($semua as $id) {
+            $idBaru = in_array($id, $ids, true) ? array_shift($antrean) : $id;
             ProductDetail::where('product_id', $product->id)
-                ->where('id', $id)
+                ->where('id', $idBaru)
                 ->update(['urutan' => $n++]);
         }
 

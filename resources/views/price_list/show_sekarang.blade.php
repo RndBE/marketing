@@ -45,12 +45,11 @@
             <a href="{{ route('price_list.edit_sekarang', $product->id) }}"
                 class="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold hover:bg-slate-50">Edit</a>
 
-            <form method="POST" action="{{ route('price_list.destroy', $product->id) }}"
+            <form method="POST" action="{{ route('price_list.destroy_sekarang', $product->id) }}"
                 data-confirm-title="Hapus Bundle?"
-                data-confirm-delete="Bundle {{ $product->nama }} akan dihapus secara permanen dari Bundle Origin dan Bundle Sekarang. Tindakan ini tidak dapat dibatalkan.">
+                data-confirm-delete="Bundle {{ $product->nama }} akan dihapus permanen dari Bundle Sekarang dan Bundle Origin. Tindakan ini tidak dapat dibatalkan.">
                 @csrf
                 @method('DELETE')
-                <input type="hidden" name="kembali" value="sekarang">
                 <button type="submit"
                     class="rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-sm font-semibold text-rose-700 hover:bg-rose-100">
                     Hapus

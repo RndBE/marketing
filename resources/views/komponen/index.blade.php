@@ -9,6 +9,10 @@
     $sekarang = ($mode ?? 'origin') === 'sekarang';
     $bolehSekarang = (bool) auth()->user()?->hasPermission('view-harga-sekarang');
     $rp =fn ($n) => $n === null ? '-' : 'Rp ' . number_format((int) $n, 0, ',', '.');
+    // Hapus di Origin hanya mengosongkan harga origin; di Sekarang menghapus dari keduanya.
+    $teksHapus = $sekarang
+        ? ' akan dihapus permanen dari Komponen Sekarang dan Komponen Origin.'
+        : ($bolehSekarang ? ' akan dihapus dari Komponen Origin saja dan tetap ada di Komponen Sekarang.' : ' akan dihapus.');
 @endphp
 
 @section('content')
@@ -44,14 +48,11 @@
             </div>
         </form>
 
-        <form id="bulkDeleteForm" action="{{ route('komponen.bulk-delete') }}" method="POST" class="mb-4"
+        <form id="bulkDeleteForm" action="{{ route($sekarang ? 'komponen.sekarang.bulk-delete' : 'komponen.bulk-delete') }}" method="POST" class="mb-4"
             data-confirm-title="Hapus Komponen Terpilih?"
-            data-confirm-delete="Semua komponen yang dipilih akan dihapus secara permanen. Tindakan ini tidak dapat dibatalkan.">
+            data-confirm-delete="Semua komponen yang dipilih{{ $teksHapus }} Tindakan ini tidak dapat dibatalkan.">
             @csrf
             @method('DELETE')
-            @if ($sekarang)
-                <input type="hidden" name="kembali" value="sekarang">
-            @endif
             <div id="bulkActions" class="hidden bg-red-50 border border-red-200 rounded-xl p-3 flex items-center justify-between">
                 <span class="text-sm font-semibold text-red-900">
                     <span id="selectedCount">0</span> item dipilih
@@ -136,15 +137,10 @@
                                         onclick="openEditModal(this)">
                                         Edit
                                     </button>
-                                    <form action="{{ route('komponen.destroy', $k->id) }}" method="POST" class="inline"
-                                        data-confirm-title="Hapus Komponen?"
-                                        data-confirm-delete="Komponen {{ $k->nama }} akan dihapus secara permanen{{ $bolehSekarang ? ' dari Komponen Origin dan Komponen Sekarang' : '' }}. Tindakan ini tidak dapat dibatalkan.">
-                                        @csrf @method('DELETE')
-                                        @if ($sekarang)
-                                            <input type="hidden" name="kembali" value="sekarang">
-                                        @endif
-                                        <button class="px-3 py-1 bg-red-600 text-white rounded-lg text-xs">Hapus</button>
-                                    </form>
+                                    {{-- Form hapus per baris ada di luar form bulk (form bersarang
+                                         membuat Hapus baris pertama mengirim form bulk). --}}
+                                    <button type="submit" form="hapus-komponen-{{ $k->id }}"
+                                        class="px-3 py-1 bg-red-600 text-white rounded-lg text-xs">Hapus</button>
                                 </td>
                             </tr>
                         @empty
@@ -156,6 +152,14 @@
                 </table>
             </div>
         </form>
+
+        @foreach ($komponen as $k)
+            <form id="hapus-komponen-{{ $k->id }}" action="{{ route($sekarang ? 'komponen.sekarang.destroy' : 'komponen.destroy', $k->id) }}"
+                method="POST" class="hidden" data-confirm-title="Hapus Komponen?"
+                data-confirm-delete="Komponen {{ $k->nama }}{{ $teksHapus }} Tindakan ini tidak dapat dibatalkan.">
+                @csrf @method('DELETE')
+            </form>
+        @endforeach
 
         <div class="mt-4 flex items-center justify-between">
             <div class="flex items-center gap-2">

@@ -228,10 +228,17 @@ test('new components get prices by the page they are added from', function () {
         ->and(Komponen::where('kode', 'BARU-ORI')->first()->only(['harga', 'harga_sekarang']))
         ->toBe(['harga' => 1000, 'harga_sekarang' => 1200]);
 
+    // Komponen tanpa harga origin tidak tampil di Komponen Origin
     $this->actingAs($user)->get(route('komponen.index'))
         ->assertOk()
-        ->assertSee('Baru Sekarang')
+        ->assertSee('Baru Origin')
+        ->assertDontSee('Baru Sekarang')
         ->assertDontSee('Rp 0');
+
+    $this->actingAs($user)->get(route('komponen.sekarang'))
+        ->assertOk()
+        ->assertSee('Baru Sekarang')
+        ->assertSee('Baru Origin');
 });
 
 test('csv import fills only the price of the importing page', function () {
@@ -261,23 +268,63 @@ test('csv import fills only the price of the importing page', function () {
         ->toBe(['harga' => null, 'harga_sekarang' => 7000]);
 });
 
-test('deleting from komponen sekarang returns there only for permitted users', function () {
+test('deleting from komponen origin only clears the origin price and keeps sekarang', function () {
     $company = komponenTestCompany('KOMP-HAPUS');
     $user = komponenSekarangUser($company);
     $biasa = komponenUserWithPricelistPermission($company);
 
-    $satu = Komponen::create(['company_id' => $company->id, 'nama' => 'Hapus Satu', 'harga' => 1, 'is_active' => true]);
-    $dua = Komponen::create(['company_id' => $company->id, 'nama' => 'Hapus Dua', 'harga' => 1, 'is_active' => true]);
+    $satu = Komponen::create(['company_id' => $company->id, 'kode' => 'HPS-1', 'nama' => 'Hapus Satu', 'harga' => 1000, 'harga_sekarang' => 1500, 'is_active' => true]);
+    $dua = Komponen::create(['company_id' => $company->id, 'kode' => 'HPS-2', 'nama' => 'Hapus Dua', 'harga' => 2000, 'is_active' => true]);
+    $tiga = Komponen::create(['company_id' => $company->id, 'kode' => 'HPS-3', 'nama' => 'Hapus Tiga', 'harga' => 3000, 'harga_sekarang' => 3300, 'is_active' => true]);
 
-    $this->actingAs($user)
-        ->delete(route('komponen.destroy', $satu), ['kembali' => 'sekarang'])
-        ->assertRedirect(route('komponen.sekarang'));
+    // Pengguna tanpa izin Sekarang tidak tahu soal Sekarang, tapi datanya tetap aman
+    $this->actingAs($biasa)->get(route('komponen.index'))
+        ->assertOk()
+        ->assertSee('Komponen Hapus Satu akan dihapus. Tindakan ini tidak dapat dibatalkan.')
+        ->assertDontSee('Sekarang');
 
     $this->actingAs($biasa)
-        ->delete(route('komponen.destroy', $dua), ['kembali' => 'sekarang'])
+        ->delete(route('komponen.destroy', $satu))
+        ->assertRedirect(route('komponen.index'));
+    // harga Sekarang kosong diisi dari origin sebelum origin dikosongkan
+    $this->actingAs($biasa)
+        ->delete(route('komponen.bulk-delete'), ['ids' => [$dua->id]])
         ->assertRedirect(route('komponen.index'));
 
-    expect(Komponen::whereIn('id', [$satu->id, $dua->id])->count())->toBe(0);
+    expect($satu->fresh()->only(['harga', 'harga_sekarang']))->toBe(['harga' => null, 'harga_sekarang' => 1500])
+        ->and($dua->fresh()->only(['harga', 'harga_sekarang']))->toBe(['harga' => null, 'harga_sekarang' => 2400]);
+
+    $this->actingAs($user)->get(route('komponen.index'))
+        ->assertOk()
+        ->assertDontSee('Hapus Satu')
+        ->assertDontSee('Hapus Dua')
+        ->assertSee('akan dihapus dari Komponen Origin saja dan tetap ada di Komponen Sekarang.');
+    $this->actingAs($user)->get(route('komponen.sekarang'))
+        ->assertOk()
+        ->assertSee('Hapus Satu')
+        ->assertSee('Hapus Dua')
+        ->assertSee(route('komponen.sekarang.destroy', $satu), false)
+        ->assertSee(route('komponen.sekarang.bulk-delete'), false)
+        ->assertSee('akan dihapus permanen dari Komponen Sekarang dan Komponen Origin.');
+
+    // Kode yang sama ditambahkan lagi di Origin: komponen lama kembali ke Origin
+    $this->actingAs($biasa)
+        ->post(route('komponen.store'), ['kode' => 'HPS-1', 'nama' => 'Hapus Satu Lagi', 'harga' => 1100])
+        ->assertRedirect(route('komponen.index'))
+        ->assertSessionHasNoErrors();
+    expect($satu->fresh()->only(['nama', 'harga', 'harga_sekarang']))
+        ->toBe(['nama' => 'Hapus Satu Lagi', 'harga' => 1100, 'harga_sekarang' => 1500])
+        ->and(Komponen::where('kode', 'HPS-1')->count())->toBe(1);
+
+    // Hapus di Sekarang: hilang dari keduanya
+    $this->actingAs($user)
+        ->delete(route('komponen.sekarang.destroy', $satu))
+        ->assertRedirect(route('komponen.sekarang'));
+    $this->actingAs($user)
+        ->delete(route('komponen.sekarang.bulk-delete'), ['ids' => [$dua->id, $tiga->id]])
+        ->assertRedirect(route('komponen.sekarang'));
+
+    expect(Komponen::whereIn('id', [$satu->id, $dua->id, $tiga->id])->count())->toBe(0);
 });
 
 test('user with pricelist permission can update and delete components from another company', function () {
@@ -319,11 +366,17 @@ test('user with pricelist permission can update and delete components from anoth
         ->delete(route('komponen.bulk-delete'), ['ids' => [$foreignBulkComponent->id]])
         ->assertRedirect(route('komponen.index'));
 
-    $this->assertDatabaseMissing('komponen', ['id' => $foreignBulkComponent->id]);
+    // Hapus di Origin hanya mengosongkan harga origin
+    expect($foreignBulkComponent->fresh()->harga)->toBeNull();
 
     $this->actingAs($user)
         ->delete(route('komponen.destroy', $foreignComponent))
         ->assertRedirect(route('komponen.index'));
 
-    $this->assertDatabaseMissing('komponen', ['id' => $foreignComponent->id]);
+    expect($foreignComponent->fresh()->harga)->toBeNull();
+
+    $this->actingAs($user)->get(route('komponen.index'))
+        ->assertOk()
+        ->assertDontSee('Shared Component Updated')
+        ->assertDontSee('Shared Bulk Component');
 });

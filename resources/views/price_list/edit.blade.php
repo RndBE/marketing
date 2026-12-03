@@ -285,6 +285,10 @@
                     const res = await fetch('{{ route('api.komponen.list') }}')
                     if (res.ok) {
                         komponenData = await res.json()
+                        @unless ($sekarang)
+                            // Komponen yang dihapus dari Origin (tanpa harga origin) tidak dipilih di sini.
+                            komponenData = komponenData.filter(k => k.harga !== null)
+                        @endunless
                     }
                 } catch (e) {
                     console.error('Failed to load komponen:', e)

@@ -5,13 +5,17 @@ namespace App\Http\Controllers;
 use App\Models\Komponen;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
 
 /**
  * Komponen punya dua harga yang berdiri sendiri:
  *   - Origin   (`harga`)          : dikelola di Komponen Origin, sebagai pembanding.
  *   - Sekarang (`harga_sekarang`) : dikelola di Komponen Sekarang, dipakai dokumen baru.
  * Data lain (kode, nama, spesifikasi, satuan, foto, status) milik bersama, jadi
- * mengubah atau menghapus komponen di satu halaman ikut terlihat di halaman lain.
+ * mengubahnya di satu halaman ikut terlihat di halaman lain.
+ * Komponen tanpa harga origin tidak tampil di Komponen Origin. Hapus di Origin
+ * hanya mengosongkan harga origin (komponen tetap ada di Sekarang); hapus di
+ * Sekarang menghapus komponen dari keduanya.
  * Form di kedua halaman mengirim harga lewat field `harga`; kolom tujuannya
  * ditentukan oleh halaman (mode).
  */
@@ -41,6 +45,7 @@ class KomponenController extends Controller
         $komponen = Komponen::query()
             ->with('company:id,name,code')
             ->where('is_active', true)
+            ->when($mode === 'origin', fn ($query) => $query->whereNotNull('harga'))
             ->when($q !== '', function ($query) use ($q) {
                 $query->where(function ($nested) use ($q) {
                     $nested->where('nama', 'like', "%{$q}%")
@@ -70,8 +75,15 @@ class KomponenController extends Controller
     {
         $companyId = (int) $this->currentCompanyId($request->user());
 
+        // Di Origin, kode milik komponen yang sudah dihapus dari Origin (harga
+        // origin kosong) boleh dipakai lagi: komponen itu dikembalikan ke Origin.
+        $kodeUnik = Rule::unique('komponen', 'kode')->where('company_id', $companyId);
+        if ($mode === 'origin') {
+            $kodeUnik->whereNotNull('harga');
+        }
+
         $payload = $request->validate([
-            'kode' => 'nullable|string|max:50|unique:komponen,kode,NULL,id,company_id,' . $companyId,
+            'kode' => ['nullable', 'string', 'max:50', $kodeUnik],
             'nama' => 'required|string|max:255',
             'spesifikasi' => 'nullable|string',
             'satuan' => 'nullable|string|max:50',
@@ -85,12 +97,26 @@ class KomponenController extends Controller
         }
 
         $harga = (int) $payload['harga'];
-        unset($payload['harga']);
+        unset($payload['harga'], $payload['foto']);
 
-        Komponen::create(array_merge($payload, $this->hargaKomponenBaru($mode, $harga), [
-            'company_id' => $companyId,
-            'foto' => $fotoPath,
-        ]));
+        $tersembunyi = $mode === 'origin' && filled($payload['kode'] ?? null)
+            ? Komponen::where('company_id', $companyId)->where('kode', $payload['kode'])->whereNull('harga')->first()
+            : null;
+
+        if ($tersembunyi) {
+            if ($fotoPath && $tersembunyi->foto) {
+                Storage::disk('public')->delete($tersembunyi->foto);
+            }
+            $tersembunyi->update(array_merge($payload, [
+                'harga' => $harga,
+                'is_active' => true,
+            ], $fotoPath ? ['foto' => $fotoPath] : []));
+        } else {
+            Komponen::create(array_merge($payload, $this->hargaKomponenBaru($mode, $harga), [
+                'company_id' => $companyId,
+                'foto' => $fotoPath,
+            ]));
+        }
 
         return redirect()->route(self::HALAMAN[$mode])->with('success', 'Komponen berhasil ditambahkan');
     }
@@ -156,19 +182,38 @@ class KomponenController extends Controller
         return redirect()->route(self::HALAMAN[$mode])->with('success', 'Komponen berhasil diupdate');
     }
 
-    public function destroy(Request $request, Komponen $komponen)
+    /** Hapus dari Origin: hanya harga origin yang dikosongkan. */
+    public function destroy(Komponen $komponen)
     {
-        $komponen->delete();
-        return redirect()->route($this->halamanKembali($request))->with('success', 'Komponen berhasil dihapus');
+        $this->hapusDariOrigin(Komponen::whereKey($komponen->id));
+
+        return redirect()->route(self::HALAMAN['origin'])->with('success', 'Komponen berhasil dihapus');
     }
 
-    /** Hapus dipakai kedua halaman; kembali ke Sekarang hanya bila diminta dan boleh. */
-    private function halamanKembali(Request $request): string
+    /** Hapus dari Sekarang: komponen hilang dari kedua halaman. */
+    public function destroySekarang(Komponen $komponen)
     {
-        $mode = $request->input('kembali') === 'sekarang'
-            && $request->user()?->hasPermission('view-harga-sekarang') ? 'sekarang' : 'origin';
+        $komponen->delete();
 
-        return self::HALAMAN[$mode];
+        return redirect()->route(self::HALAMAN['sekarang'])->with('success', 'Komponen berhasil dihapus');
+    }
+
+    /**
+     * Kosongkan harga origin. Harga Sekarang yang masih kosong diisi dulu dari
+     * origin supaya komponen tidak jadi Rp 0 di Komponen Sekarang.
+     */
+    private function hapusDariOrigin($query): int
+    {
+        $jumlah = 0;
+        $query->whereNotNull('harga')->get()->each(function (Komponen $k) use (&$jumlah) {
+            $k->update([
+                'harga_sekarang' => $k->harga_sekarang ?? Komponen::hargaSekarangDari((int) $k->harga),
+                'harga' => null,
+            ]);
+            $jumlah++;
+        });
+
+        return $jumlah;
     }
 
     // API endpoint untuk get komponen data
@@ -321,14 +366,23 @@ class KomponenController extends Controller
 
     public function bulkDelete(Request $request)
     {
+        return $this->hapusBanyak($request, 'origin');
+    }
+
+    public function bulkDeleteSekarang(Request $request)
+    {
+        return $this->hapusBanyak($request, 'sekarang');
+    }
+
+    private function hapusBanyak(Request $request, string $mode)
+    {
         $request->validate([
             'ids' => 'required|array|min:1',
             'ids.*' => 'exists:komponen,id',
         ]);
 
-        $count = Komponen::query()
-            ->whereIn('id', $request->ids)
-            ->delete();
+        $query = Komponen::query()->whereIn('id', $request->ids);
+        $count = $mode === 'sekarang' ? $query->delete() : $this->hapusDariOrigin($query);
 
         if ($request->wantsJson() || $request->ajax()) {
             return response()->json([
@@ -337,6 +391,6 @@ class KomponenController extends Controller
             ]);
         }
 
-        return redirect()->route($this->halamanKembali($request))->with('success', "{$count} komponen berhasil dihapus");
+        return redirect()->route(self::HALAMAN[$mode])->with('success', "{$count} komponen berhasil dihapus");
     }
 }

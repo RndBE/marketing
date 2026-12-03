@@ -123,13 +123,18 @@ test('pricelist users without view-harga-sekarang only see origin prices', funct
     $this->actingAs($user)->post(route('price_list.details.add_sekarang', $product), $rincian)->assertForbidden();
     $this->actingAs($user)->put(route('price_list.details.update_sekarang', [$product, $detail]), $rincian)->assertForbidden();
     $this->actingAs($user)->delete(route('price_list.details.delete_sekarang', [$product, $detail]))->assertForbidden();
+    $this->actingAs($user)->delete(route('price_list.destroy_sekarang', $product))->assertForbidden();
     $this->actingAs($user)->get(route('komponen.sekarang'))->assertForbidden();
     $this->actingAs($user)->post(route('komponen.sekarang.store'), ['nama' => 'X', 'harga' => 1])->assertForbidden();
     $this->actingAs($user)->put(route('komponen.sekarang.update', $komponen), ['nama' => 'X', 'harga' => 1])->assertForbidden();
     $this->actingAs($user)->post(route('komponen.sekarang.bulk-import'))->assertForbidden();
+    $this->actingAs($user)->delete(route('komponen.sekarang.destroy', $komponen))->assertForbidden();
+    $this->actingAs($user)->delete(route('komponen.sekarang.bulk-delete'), ['ids' => [$komponen->id]])->assertForbidden();
 
     expect($detail->fresh()->harga_sekarang)->toBeNull()
         ->and($komponen->fresh()->harga_sekarang)->toBeNull()
+        ->and($komponen->fresh()->harga)->toBe(100)
+        ->and(Product::whereKey($product->id)->exists())->toBeTrue()
         ->and($product->details()->count())->toBe(2);
 
     // Edit Origin tidak menawarkan tab Harga Sekarang
@@ -223,10 +228,14 @@ test('bundle item prices are edited separately per page', function () {
     // Radar 1.300.000 + Kabel 14.814 + Tiang 50.000 + Baut 1.200
     expect($product->fresh()->load('details')->hargaSatuanSekarang())->toBe(1366014);
 
-    // Origin page shows "-" for the item without an origin price
+    // Item tanpa harga origin tidak tampil di halaman Origin
     $this->actingAs($user)->get(route('price_list.show', $product))
         ->assertOk()
-        ->assertSee('Tiang');
+        ->assertSee('Baut')
+        ->assertDontSee('Tiang');
+    $this->actingAs($user)->get(route('price_list.edit', $product))
+        ->assertOk()
+        ->assertDontSee('Tiang');
 
     // AJAX partial dari Edit Sekarang tetap memakai rute Sekarang
     $this->actingAs($user)
@@ -236,6 +245,76 @@ test('bundle item prices are edited separately per page', function () {
         ->assertDontSee('Sensor Radar')
         ->assertSee('details/', false)
         ->assertSee('/sekarang/details/', false);
+});
+
+test('deleting from bundle origin only clears origin prices and keeps bundle sekarang', function () {
+    $user = bundleSekarangUser();
+    $biasa = bundleSekarangUser(false);
+    $product = bundleSekarangProduct();
+    $radar = $product->details()->where('nama', 'Sensor Radar')->first();
+    $kabel = $product->details()->where('nama', 'Kabel')->first();
+    $radar->update(['harga_sekarang' => 1300000]);
+
+    // Item hanya dari Sekarang, di urutan 3
+    $tiang = ProductDetail::create([
+        'product_id' => $product->id, 'urutan' => 3, 'nama' => 'Tiang',
+        'qty' => 1, 'harga' => null, 'harga_sekarang' => 50000, 'subtotal' => 0,
+    ]);
+
+    $this->actingAs($biasa)->get(route('price_list.edit', $product))
+        ->assertOk()
+        ->assertSee('Item Sensor Radar akan dihapus. Tindakan ini tidak dapat dibatalkan.')
+        // (nama bundle uji memuat kata "Sekarang", jadi cek frasa halamannya)
+        ->assertDontSee('Bundle Sekarang')
+        ->assertDontSee('Harga Sekarang')
+        ->assertDontSee('Tiang');
+
+    // Urut ulang dari tab Origin (hanya Kabel dan Radar yang tampil):
+    // Tiang tetap di posisi 3.
+    $this->actingAs($biasa)
+        ->postJson(route('price_list.details.reorder', $product), ['ids' => [$kabel->id, $radar->id]])
+        ->assertOk();
+    expect($product->details()->orderBy('urutan')->pluck('nama')->all())
+        ->toBe(['Kabel', 'Sensor Radar', 'Tiang']);
+
+    // Hapus item di Origin: hanya harga origin yang kosong
+    $this->actingAs($biasa)
+        ->delete(route('price_list.details.delete', [$product, $radar]), [], ['X-Requested-With' => 'XMLHttpRequest'])
+        ->assertOk()
+        ->assertDontSee('Sensor Radar')
+        ->assertSee('Kabel');
+
+    expect($radar->fresh()->only(['harga', 'harga_sekarang', 'subtotal']))
+        ->toBe(['harga' => null, 'harga_sekarang' => 1300000, 'subtotal' => 0]);
+
+    $this->actingAs($user)->get(route('price_list.show_sekarang', $product))
+        ->assertOk()
+        ->assertSee('Sensor Radar')
+        ->assertSee('Tiang');
+
+    // Hapus bundle di Origin: hilang dari Bundle Origin, tetap ada di Bundle Sekarang
+    $this->actingAs($biasa)
+        ->delete(route('price_list.destroy', $product))
+        ->assertRedirect(route('price_list.index'));
+
+    expect(Product::whereKey($product->id)->exists())->toBeTrue()
+        ->and($product->details()->whereNotNull('harga')->count())->toBe(0)
+        // Kabel belum punya harga Sekarang: diisi dari origin dulu (12.345 x 1,2)
+        ->and($kabel->fresh()->harga_sekarang)->toBe(14814);
+
+    $this->actingAs($biasa)->get(route('price_list.index'))
+        ->assertOk()
+        ->assertDontSee('Paket AWLR Sekarang');
+    $this->actingAs($user)->get(route('price_list.sekarang'))
+        ->assertOk()
+        ->assertSee('Paket AWLR Sekarang')
+        ->assertSee(route('price_list.destroy_sekarang', $product), false)
+        ->assertSee('akan dihapus permanen dari Bundle Sekarang dan Bundle Origin.');
+
+    // Bundle kosong dari Origin langsung terhapus
+    $kosong = Product::create(['company_id' => $product->company_id, 'nama' => 'Bundle Kosong', 'is_active' => true]);
+    $this->actingAs($biasa)->delete(route('price_list.destroy', $kosong))->assertRedirect(route('price_list.index'));
+    expect(Product::whereKey($kosong->id)->exists())->toBeFalse();
 });
 
 test('duplicate, save and delete from bundle sekarang return to the sekarang pages', function () {
@@ -255,8 +334,11 @@ test('duplicate, save and delete from bundle sekarang return to the sekarang pag
         ->assertRedirect(route('price_list.show_sekarang', $salinan));
 
     $this->actingAs($user)
-        ->delete(route('price_list.destroy', $salinan), ['kembali' => 'sekarang'])
+        ->delete(route('price_list.destroy_sekarang', $salinan))
         ->assertRedirect(route('price_list.sekarang'));
+
+    expect(Product::whereKey($salinan->id)->exists())->toBeFalse()
+        ->and(ProductDetail::where('product_id', $salinan->id)->count())->toBe(0);
 
     $this->actingAs($user)
         ->post(route('price_list.store'), ['kode' => 'BDL-BARU', 'nama' => 'Bundle Baru', 'satuan' => 'Paket', 'kembali' => 'sekarang'])

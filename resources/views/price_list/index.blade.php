@@ -95,7 +95,7 @@
                                 </a>
                                 <form action="{{ route('price_list.destroy', $p->id) }}" method="POST"
                                     data-confirm-title="Hapus Bundle?"
-                                    data-confirm-delete="Bundle {{ $p->nama }} akan dihapus secara permanen. Tindakan ini tidak dapat dibatalkan.">
+                                    data-confirm-delete="Bundle {{ $p->nama }}{{ auth()->user()?->hasPermission('view-harga-sekarang') ? ' akan dihapus dari Bundle Origin saja dan tetap ada di Bundle Sekarang.' : ' akan dihapus.' }} Tindakan ini tidak dapat dibatalkan.">
                                     @csrf
                                     @method('DELETE')
                                     <button type="submit"

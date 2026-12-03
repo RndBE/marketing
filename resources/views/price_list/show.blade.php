@@ -43,7 +43,7 @@
 
             <form method="POST" action="{{ route('price_list.destroy', $product->id) }}"
                 data-confirm-title="Hapus Bundle?"
-                data-confirm-delete="Bundle {{ $product->nama }} akan dihapus secara permanen. Tindakan ini tidak dapat dibatalkan.">
+                data-confirm-delete="Bundle {{ $product->nama }}{{ auth()->user()?->hasPermission('view-harga-sekarang') ? ' akan dihapus dari Bundle Origin saja dan tetap ada di Bundle Sekarang.' : ' akan dihapus.' }} Tindakan ini tidak dapat dibatalkan.">
                 @csrf
                 @method('DELETE')
                 <button type="submit"
@@ -76,7 +76,7 @@
                         <tbody class="border border-slate-200 divide-y divide-slate-100">
                             @forelse($product->details as $d)
                                 <tr>
-                                    <td class="px-3 py-2">{{ $d->urutan }}</td>
+                                    <td class="px-3 py-2">{{ $loop->iteration }}</td>
                                     <td class="px-3 py-2">
                                         <div class="font-semibold">{{ $d->nama }}</div>
                                         @if ($d->spesifikasi)

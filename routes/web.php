@@ -204,6 +204,7 @@ Route::middleware(['auth'])->group(function () {
             Route::post('/{product}/sekarang/details', [PriceListController::class, 'addDetailSekarang'])->name('details.add_sekarang');
             Route::put('/{product}/sekarang/details/{detail}', [PriceListController::class, 'updateDetailSekarang'])->name('details.update_sekarang');
             Route::delete('/{product}/sekarang/details/{detail}', [PriceListController::class, 'deleteDetailSekarang'])->name('details.delete_sekarang');
+            Route::delete('/{product}/sekarang', [PriceListController::class, 'destroySekarang'])->name('destroy_sekarang');
         });
         Route::get('/{product}/edit', [PriceListController::class, 'edit'])->name('edit');
         Route::put('/{product}', [PriceListController::class, 'update'])->name('update');
@@ -227,7 +228,9 @@ Route::middleware(['auth'])->group(function () {
             Route::get('/sekarang', [KomponenController::class, 'sekarang'])->name('sekarang');
             Route::post('/sekarang', [KomponenController::class, 'storeSekarang'])->name('sekarang.store');
             Route::post('/sekarang/bulk-import', [KomponenController::class, 'bulkImportSekarang'])->name('sekarang.bulk-import');
+            Route::delete('/sekarang/bulk-delete', [KomponenController::class, 'bulkDeleteSekarang'])->name('sekarang.bulk-delete');
             Route::put('/sekarang/{komponen}', [KomponenController::class, 'updateSekarang'])->name('sekarang.update');
+            Route::delete('/sekarang/{komponen}', [KomponenController::class, 'destroySekarang'])->name('sekarang.destroy');
         });
         Route::post('/', [KomponenController::class, 'store'])->name('store');
         Route::post('/bulk-import', [KomponenController::class, 'bulkImport'])->name('bulk-import');
