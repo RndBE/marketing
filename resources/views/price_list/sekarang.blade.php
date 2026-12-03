@@ -1,11 +1,18 @@
 @extends('layouts.app', ['title' => 'Price List'])
 
 @section('content')
-    <div class="mb-5">
-        <h1 class="text-xl font-semibold">Bundle Sekarang</h1>
-        <div class="text-sm text-slate-500">
-            Harga tiap item bundle dihitung otomatis dari harga origin, dengan aturan yang sama seperti Komponen Sekarang.
-            Tampilan ini hanya baca; untuk mengubah harga, edit bundle di Bundle Origin.
+    <div class="flex items-start justify-between gap-3 mb-5">
+        <div>
+            <h1 class="text-xl font-semibold">Bundle Sekarang</h1>
+            <div class="text-sm text-slate-500">
+                Harga Sekarang dipakai saat bundle dipilih di penawaran baru. Total Harga Origin hanya pembanding.
+            </div>
+        </div>
+        <div class="flex gap-2">
+            <a href="{{ route('price_list.create', ['kembali' => 'sekarang']) }}"
+                class="rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-800">
+                Tambah Bundle
+            </a>
         </div>
     </div>
 
@@ -67,10 +74,30 @@
                             </span>
                         </td>
                         <td class="whitespace-nowrap px-4 py-3 text-right">
-                            <a href="{{ route('price_list.show_sekarang', $p->id) }}"
-                                class="inline-flex items-center rounded-xl bg-slate-900 px-3 py-2 text-xs font-semibold text-white transition hover:bg-slate-800">
-                                Detail
-                            </a>
+                            <x-table-actions scope="bundle" menu-label="Buka aksi bundle">
+                                <x-slot:primary>
+                                    <a data-primary-action="detail" href="{{ route('price_list.show_sekarang', $p->id) }}"
+                                        class="inline-flex items-center rounded-xl bg-slate-900 px-3 py-2 text-xs font-semibold text-white transition hover:bg-slate-800">
+                                        Detail
+                                    </a>
+                                </x-slot:primary>
+
+                                <a href="{{ route('price_list.edit_sekarang', $p->id) }}"
+                                    class="rounded-lg px-3 py-2.5 text-left text-xs font-semibold text-slate-700 hover:bg-slate-100">
+                                    Edit
+                                </a>
+                                <form action="{{ route('price_list.destroy', $p->id) }}" method="POST"
+                                    data-confirm-title="Hapus Bundle?"
+                                    data-confirm-delete="Bundle {{ $p->nama }} akan dihapus secara permanen dari Bundle Origin dan Bundle Sekarang. Tindakan ini tidak dapat dibatalkan.">
+                                    @csrf
+                                    @method('DELETE')
+                                    <input type="hidden" name="kembali" value="sekarang">
+                                    <button type="submit"
+                                        class="w-full rounded-lg px-3 py-2.5 text-left text-xs font-semibold text-rose-700 hover:bg-rose-50">
+                                        Hapus
+                                    </button>
+                                </form>
+                            </x-table-actions>
                         </td>
                     </tr>
                 @empty

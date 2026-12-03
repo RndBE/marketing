@@ -1,9 +1,27 @@
 @extends('layouts.app')
 
+{{--
+    Satu halaman untuk dua harga. $mode 'origin' mengelola kolom `harga`,
+    'sekarang' mengelola `harga_sekarang` (rute *.sekarang.*). Data selain harga
+    milik bersama kedua halaman.
+--}}
+@php
+    $sekarang = ($mode ?? 'origin') === 'sekarang';
+    $bolehSekarang = (bool) auth()->user()?->hasPermission('view-harga-sekarang');
+    $rp =fn ($n) => $n === null ? '-' : 'Rp ' . number_format((int) $n, 0, ',', '.');
+@endphp
+
 @section('content')
     <div class="w-full">
         <div class="flex items-center justify-between mb-3">
-            <h1 class="text-xl font-bold">Komponen Origin</h1>
+            <div>
+                <h1 class="text-xl font-bold">{{ $sekarang ? 'Komponen Sekarang' : 'Komponen Origin' }}</h1>
+                @if ($sekarang)
+                    <p class="mt-1 text-sm text-slate-500">
+                        Harga Sekarang dipakai untuk penawaran dan dokumen baru. Harga Origin hanya pembanding.
+                    </p>
+                @endif
+            </div>
             <div class="flex gap-2">
                 <button onclick="openImportModal()"
                     class="rounded-xl bg-white  border border-slate-200 bg-slate-100 px-4 py-2.5 text-sm font-semibold hover:bg-slate-200">
@@ -31,6 +49,9 @@
             data-confirm-delete="Semua komponen yang dipilih akan dihapus secara permanen. Tindakan ini tidak dapat dibatalkan.">
             @csrf
             @method('DELETE')
+            @if ($sekarang)
+                <input type="hidden" name="kembali" value="sekarang">
+            @endif
             <div id="bulkActions" class="hidden bg-red-50 border border-red-200 rounded-xl p-3 flex items-center justify-between">
                 <span class="text-sm font-semibold text-red-900">
                     <span id="selectedCount">0</span> item dipilih
@@ -53,14 +74,20 @@
                             <th class="px-4 py-3 text-left">Nama</th>
                             <th class="px-4 py-3 text-left">Perusahaan</th>
                             <th class="px-4 py-3 text-left">Satuan</th>
-                            <th class="px-4 py-3 text-right">Harga</th>
+                            @if ($sekarang)
+                                <th class="px-4 py-3 text-right">Harga Origin</th>
+                                <th class="px-4 py-3 text-right">Harga Sekarang</th>
+                            @else
+                                <th class="px-4 py-3 text-right">Harga</th>
+                            @endif
                             <th class="px-4 py-3 text-center">Status</th>
                             <th class="px-4 py-3 text-right">Aksi</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y">
                         @forelse ($komponen as $k)
-                            <tr>
+                            @php $hargaHalaman = $sekarang ? $k->hargaSekarang() : $k->harga; @endphp
+                            <tr data-komponen-id="{{ $k->id }}">
                                 <td class="px-4 py-3 text-center">
                                     <input type="checkbox" name="ids[]" value="{{ $k->id }}"
                                         class="item-checkbox rounded border-slate-300" onchange="updateBulkActions()">
@@ -86,7 +113,12 @@
                                     {{ $k->company?->name ?? '-' }}
                                 </td>
                                 <td class="px-4 py-3 text-slate-600">{{ $k->satuan ?? '-' }}</td>
-                                <td class="px-4 py-3 text-right font-medium whitespace-nowrap">Rp {{ number_format($k->harga, 0, ',', '.') }}</td>
+                                @if ($sekarang)
+                                    <td class="px-4 py-3 text-right text-slate-500 whitespace-nowrap">{{ $rp($k->harga) }}</td>
+                                    <td class="px-4 py-3 text-right font-semibold whitespace-nowrap">{{ $rp($k->hargaSekarang()) }}</td>
+                                @else
+                                    <td class="px-4 py-3 text-right font-medium whitespace-nowrap">{{ $rp($k->harga) }}</td>
+                                @endif
                                 <td class="px-4 py-3 text-center">
                                     @if ($k->is_active)
                                         <span class="px-2 py-0.5 bg-green-100 text-green-700 rounded text-xs">Aktif</span>
@@ -98,7 +130,7 @@
                                     <button type="button" class="px-3 py-1 bg-amber-500 text-white rounded-lg text-xs"
                                         data-id="{{ $k->id }}" data-kode="{{ e($k->kode) }}"
                                         data-nama="{{ e($k->nama) }}" data-spesifikasi="{{ e($k->spesifikasi) }}"
-                                        data-satuan="{{ e($k->satuan) }}" data-harga="{{ $k->harga }}"
+                                        data-satuan="{{ e($k->satuan) }}" data-harga="{{ $hargaHalaman }}"
                                         data-is_active="{{ $k->is_active ? '1' : '0' }}"
                                         data-foto="{{ $k->foto ? Storage::url($k->foto) : '' }}"
                                         onclick="openEditModal(this)">
@@ -106,15 +138,18 @@
                                     </button>
                                     <form action="{{ route('komponen.destroy', $k->id) }}" method="POST" class="inline"
                                         data-confirm-title="Hapus Komponen?"
-                                        data-confirm-delete="Komponen {{ $k->nama }} akan dihapus secara permanen. Tindakan ini tidak dapat dibatalkan.">
+                                        data-confirm-delete="Komponen {{ $k->nama }} akan dihapus secara permanen{{ $bolehSekarang ? ' dari Komponen Origin dan Komponen Sekarang' : '' }}. Tindakan ini tidak dapat dibatalkan.">
                                         @csrf @method('DELETE')
+                                        @if ($sekarang)
+                                            <input type="hidden" name="kembali" value="sekarang">
+                                        @endif
                                         <button class="px-3 py-1 bg-red-600 text-white rounded-lg text-xs">Hapus</button>
                                     </form>
                                 </td>
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="9" class="px-4 py-6 text-center text-slate-500">Belum ada komponen aktif</td>
+                                <td colspan="{{ $sekarang ? 10 : 9 }}" class="px-4 py-6 text-center text-slate-500">Belum ada komponen aktif</td>
                             </tr>
                         @endforelse
                     </tbody>
@@ -141,8 +176,8 @@
     <div id="importModal" class="hidden fixed inset-0 bg-black/40 flex items-center justify-center z-50"
         onclick="closeImportModal(event)">
         <div class="bg-white w-full max-w-lg rounded-xl p-6" onclick="event.stopPropagation()">
-            <h2 class="text-lg font-semibold mb-4">Import Komponen dari CSV</h2>
-            <form action="{{ route('komponen.bulk-import') }}" method="POST" enctype="multipart/form-data">
+            <h2 class="text-lg font-semibold mb-4">Import {{ $sekarang ? 'Komponen Sekarang' : 'Komponen Origin' }} dari CSV</h2>
+            <form action="{{ route($sekarang ? 'komponen.sekarang.bulk-import' : 'komponen.bulk-import') }}" method="POST" enctype="multipart/form-data">
                 @csrf
 
                 <div class="space-y-4">
@@ -162,6 +197,7 @@
                             <li>File CSV harus memiliki header di baris pertama</li>
                             <li>Harga bisa pakai pemisah ribuan (koma)</li>
                             <li>Komponen dengan kode yang sama akan diupdate</li>
+                            <li>Kolom harga diisikan ke Harga {{ $sekarang ? 'Sekarang' : 'Origin' }}; harga lainnya tidak diubah</li>
                         </ul>
                     </div>
                 </div>
@@ -183,7 +219,7 @@
         onclick="closeCreateModal(event)">
         <div class="bg-white w-full max-w-xl rounded-xl p-6" onclick="event.stopPropagation()">
             <h2 class="text-lg font-semibold mb-4">Tambah Komponen</h2>
-            <form method="POST" action="{{ route('komponen.store') }}" enctype="multipart/form-data">
+            <form method="POST" action="{{ route($sekarang ? 'komponen.sekarang.store' : 'komponen.store') }}" enctype="multipart/form-data">
                 @csrf
                 <div class="grid grid-cols-4 gap-4">
                     <div class="col-span-1">
@@ -203,7 +239,7 @@
                         <input type="text" name="satuan" class="w-full border border-slate-300   rounded-xl px-3 py-2 text-sm">
                     </div>
                     <div class="col-span-3">
-                        <label class="block text-sm font-semibold mb-1">Harga *</label>
+                        <label class="block text-sm font-semibold mb-1">{{ $sekarang ? 'Harga Sekarang' : 'Harga Origin' }} *</label>
                         <div class="relative">
                             <span class="absolute left-3 top-2 text-sm text-slate-500">Rp</span>
                             <input type="text" id="create_display_harga" class="w-full border border-slate-300   rounded-xl pl-9 pr-3 py-2 text-sm" required
@@ -248,7 +284,7 @@
                         <input type="text" name="satuan" id="edit_satuan" class="w-full border-slate-300 border rounded-xl px-3 py-2 text-sm">
                     </div>
                     <div class="col-span-3">
-                        <label class="block text-sm font-semibold mb-1">Harga *</label>
+                        <label class="block text-sm font-semibold mb-1">{{ $sekarang ? 'Harga Sekarang' : 'Harga Origin' }} *</label>
                         <div class="relative">
                             <span class="absolute left-3 top-2 text-sm text-slate-500">Rp</span>
                             <input type="text" id="edit_display_harga" class="w-full border-slate-300 border rounded-xl pl-9 pr-3 py-2 text-sm" required
@@ -312,7 +348,7 @@
             } else {
                 previewDiv.classList.add('hidden');
             }
-            document.getElementById('editForm').action = `{{ url('/komponen') }}/${btn.dataset.id}`;
+            document.getElementById('editForm').action = `{{ url($sekarang ? '/komponen/sekarang' : '/komponen') }}/${btn.dataset.id}`;
         }
         function closeEditModal(e) { if (!e || e.target.id === 'editModal') document.getElementById('editModal').classList.add('hidden'); }
 

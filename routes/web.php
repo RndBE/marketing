@@ -198,8 +198,13 @@ Route::middleware(['auth'])->group(function () {
         Route::post('/', [PriceListController::class, 'store'])->name('store');
         Route::post('/bulk-import', [PriceListController::class, 'bulkImport'])->name('bulk-import');
         Route::get('/{product}', [PriceListController::class, 'show'])->name('show');
-        Route::get('/{product}/sekarang', [PriceListController::class, 'showSekarang'])->name('show_sekarang')
-            ->middleware('permission:view-harga-sekarang');
+        Route::middleware('permission:view-harga-sekarang')->group(function () {
+            Route::get('/{product}/sekarang', [PriceListController::class, 'showSekarang'])->name('show_sekarang');
+            Route::get('/{product}/sekarang/edit', [PriceListController::class, 'editSekarang'])->name('edit_sekarang');
+            Route::post('/{product}/sekarang/details', [PriceListController::class, 'addDetailSekarang'])->name('details.add_sekarang');
+            Route::put('/{product}/sekarang/details/{detail}', [PriceListController::class, 'updateDetailSekarang'])->name('details.update_sekarang');
+            Route::delete('/{product}/sekarang/details/{detail}', [PriceListController::class, 'deleteDetailSekarang'])->name('details.delete_sekarang');
+        });
         Route::get('/{product}/edit', [PriceListController::class, 'edit'])->name('edit');
         Route::put('/{product}', [PriceListController::class, 'update'])->name('update');
         Route::delete('/{product}', [PriceListController::class, 'destroy'])->name('destroy');
@@ -216,8 +221,14 @@ Route::middleware(['auth'])->group(function () {
     */
     Route::prefix('komponen')->name('komponen.')->middleware('permission:manage-pricelist')->group(function () {
         Route::get('/', [KomponenController::class, 'index'])->name('index');
-        Route::get('/sekarang', [KomponenController::class, 'sekarang'])->name('sekarang')
-            ->middleware('permission:view-harga-sekarang');
+        // Komponen Sekarang (lihat + kelola harga Sekarang) hanya untuk pemegang
+        // izin view-harga-sekarang, di atas manage-pricelist.
+        Route::middleware('permission:view-harga-sekarang')->group(function () {
+            Route::get('/sekarang', [KomponenController::class, 'sekarang'])->name('sekarang');
+            Route::post('/sekarang', [KomponenController::class, 'storeSekarang'])->name('sekarang.store');
+            Route::post('/sekarang/bulk-import', [KomponenController::class, 'bulkImportSekarang'])->name('sekarang.bulk-import');
+            Route::put('/sekarang/{komponen}', [KomponenController::class, 'updateSekarang'])->name('sekarang.update');
+        });
         Route::post('/', [KomponenController::class, 'store'])->name('store');
         Route::post('/bulk-import', [KomponenController::class, 'bulkImport'])->name('bulk-import');
         Route::delete('/bulk-delete', [KomponenController::class, 'bulkDelete'])->name('bulk-delete');

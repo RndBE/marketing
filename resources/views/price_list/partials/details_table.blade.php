@@ -1,19 +1,28 @@
+{{--
+    Tabel rincian di Edit Bundle. $mode 'origin' mengubah harga origin,
+    'sekarang' mengubah harga Sekarang (dengan harga origin sebagai pembanding).
+--}}
 @php
-    $unitPrice = 0;
-    foreach ($product->details as $d) {
-        $sub = (int) ($d->subtotal ?? 0);
-        if ($sub <= 0) {
-            $q = (float) ($d->qty ?? 0);
-            $h = (int) ($d->harga ?? 0);
-            $sub = (int) round($q * $h);
+    $sekarang = ($mode ?? 'origin') === 'sekarang';
+    $bolehSekarang = (bool) auth()->user()?->hasPermission('view-harga-sekarang');
+    $rp =fn ($n) => $n === null ? '-' : 'Rp ' . number_format((int) $n, 0, ',', '.');
+    $subtotalBaris = function ($d) use ($sekarang) {
+        if ($sekarang) {
+            return $d->subtotalSekarang();
         }
-        $unitPrice += $sub;
-    }
+        if ($d->harga === null) {
+            return null;
+        }
+        $sub = (int) ($d->subtotal ?? 0);
+        return $sub > 0 ? $sub : (int) round(((float) ($d->qty ?? 0)) * ((int) ($d->harga ?? 0)));
+    };
+    $unitPrice = $product->details->sum($subtotalBaris);
+    $kolom = $sekarang ? 9 : 8;
 @endphp
 
 <div class="flex items-center justify-between mb-2">
     <div class="text-sm text-slate-700">
-        Harga Satuan Bundle: <span class="font-semibold">Rp {{ number_format($unitPrice, 0, ',', '.') }}</span>
+        {{ $sekarang ? 'Total Harga Sekarang' : 'Harga Satuan Bundle' }}: <span class="font-semibold">Rp {{ number_format($unitPrice, 0, ',', '.') }}</span>
     </div>
 </div>
 
@@ -26,7 +35,12 @@
                 <th class="px-3 py-2 text-left font-semibold">Spesifikasi</th>
                 <th class="px-3 py-2 text-right font-semibold">Qty</th>
                 <th class="px-3 py-2 text-left font-semibold">Satuan</th>
-                <th class="px-3 py-2 text-right font-semibold">Harga</th>
+                @if ($sekarang)
+                    <th class="px-3 py-2 text-right font-semibold">Harga Origin</th>
+                    <th class="px-3 py-2 text-right font-semibold">Harga Sekarang</th>
+                @else
+                    <th class="px-3 py-2 text-right font-semibold">Harga</th>
+                @endif
                 <th class="px-3 py-2 text-right font-semibold">Subtotal</th>
                 <th class="px-3 py-2 text-right font-semibold">Aksi</th>
             </tr>
@@ -35,10 +49,8 @@
         <tbody class="border border-slate-200 divide-y divide-slate-100" id="detail-sortable">
             @forelse($product->details as $d)
                 @php
-                    $rowSub = (int) ($d->subtotal ?? 0);
-                    if ($rowSub <= 0) {
-                        $rowSub = (int) round(((float) $d->qty) * ((int) $d->harga));
-                    }
+                    $rowSub = $subtotalBaris($d);
+                    $hargaHalaman = $sekarang ? $d->hargaSekarang() : $d->harga;
                 @endphp
 
                 {{-- VIEW ROW --}}
@@ -53,10 +65,13 @@
                     <td class="px-3 py-2 text-right whitespace-nowrap">{{ number_format((float) $d->qty, 2, ',', '.') }}
                     </td>
                     <td class="px-3 py-2 whitespace-nowrap">{{ $d->satuan }}</td>
-                    <td class="px-3 py-2 text-right whitespace-nowrap">Rp {{ number_format((int) $d->harga, 0, ',', '.') }}
-                    </td>
-                    <td class="px-3 py-2 text-right font-semibold whitespace-nowrap">Rp
-                        {{ number_format($rowSub, 0, ',', '.') }}</td>
+                    @if ($sekarang)
+                        <td class="px-3 py-2 text-right whitespace-nowrap text-slate-500">{{ $rp($d->harga) }}</td>
+                        <td class="px-3 py-2 text-right whitespace-nowrap">{{ $rp($d->hargaSekarang()) }}</td>
+                    @else
+                        <td class="px-3 py-2 text-right whitespace-nowrap">{{ $rp($d->harga) }}</td>
+                    @endif
+                    <td class="px-3 py-2 text-right font-semibold whitespace-nowrap">{{ $rp($rowSub) }}</td>
                     <td class="px-3 py-2 text-right whitespace-nowrap">
                         <button type="button" onclick="plDetailEdit({{ $d->id }})"
                             class="cursor-pointer rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold hover:bg-slate-50">
@@ -68,9 +83,9 @@
                 {{-- EDIT ROW --}}
                 <tr class="pl-detail-edit-{{ $d->id }} hidden bg-slate-50">
                     <td class="px-2 py-2 text-slate-400 text-xs align-top pt-3">{{ $d->urutan }}</td>
-                    <td class="px-2 py-1.5" colspan="5">
+                    <td class="px-2 py-1.5" colspan="{{ $kolom - 3 }}">
                         <form class="ajax-detail-form" id="pl-detail-form-{{ $d->id }}"
-                            action="{{ route('price_list.details.update', [$product->id, $d->id]) }}" method="POST"
+                            action="{{ route($sekarang ? 'price_list.details.update_sekarang' : 'price_list.details.update', [$product->id, $d->id]) }}" method="POST"
                             data-method="PUT">
                             @csrf
                             <div class="flex flex-col gap-1.5">
@@ -85,7 +100,7 @@
                                         required>
                                     <input name="satuan" value="{{ $d->satuan }}" placeholder="Satuan"
                                         class="w-24 rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-slate-400">
-                                    <input name="harga" value="{{ $d->harga }}" placeholder="Harga" inputmode="numeric"
+                                    <input name="harga" value="{{ $hargaHalaman }}" placeholder="{{ $sekarang ? 'Harga Sekarang' : 'Harga Origin' }}" inputmode="numeric"
                                         class="flex-1 rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm rupiah-input focus:outline-none focus:ring-1 focus:ring-slate-400"
                                         required>
                                 </div>
@@ -93,7 +108,7 @@
                         </form>
                     </td>
                     <td class="px-2 py-1.5 text-right font-semibold text-slate-400 whitespace-nowrap align-top pt-3">
-                        Rp {{ number_format($rowSub, 0, ',', '.') }}
+                        {{ $rp($rowSub) }}
                     </td>
                     <td class="px-2 py-1.5 align-top whitespace-nowrap">
                         <div class="flex flex-col gap-1 items-end">
@@ -106,9 +121,9 @@
                                 Batal
                             </button>
                             <form class="ajax-detail-form w-full"
-                                action="{{ route('price_list.details.delete', [$product->id, $d->id]) }}" method="POST"
+                                action="{{ route($sekarang ? 'price_list.details.delete_sekarang' : 'price_list.details.delete', [$product->id, $d->id]) }}" method="POST"
                                 data-method="DELETE" data-confirm-title="Hapus Item Bundle?"
-                                data-confirm-delete="Item {{ $d->nama }} akan dihapus secara permanen. Tindakan ini tidak dapat dibatalkan.">
+                                data-confirm-delete="Item {{ $d->nama }} akan dihapus secara permanen{{ $bolehSekarang ? ' dari Bundle Origin dan Bundle Sekarang' : '' }}. Tindakan ini tidak dapat dibatalkan.">
                                 @csrf
                                 <button type="submit"
                                     class="w-full rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100">
@@ -120,7 +135,7 @@
                 </tr>
             @empty
                 <tr>
-                    <td colspan="8" class="px-3 py-6 text-center text-slate-500">Belum ada item.</td>
+                    <td colspan="{{ $kolom }}" class="px-3 py-6 text-center text-slate-500">Belum ada item.</td>
                 </tr>
             @endforelse
         </tbody>

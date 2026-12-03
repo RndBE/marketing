@@ -88,10 +88,12 @@ function mcpSiapkanKatalog(): array
     ]);
 
     $bundle = Product::create(['company_id' => $company->id, 'kode' => 'BE-AWLR', 'nama' => 'Beacon Data logger AWLR', 'satuan' => 'Paket', 'is_active' => true]);
-    ProductDetail::create(['product_id' => $bundle->id, 'urutan' => 1, 'nama' => 'Datalogger BL-110', 'qty' => 1, 'satuan' => 'Unit', 'harga' => 30_000_000, 'subtotal' => 30_000_000]);
-    ProductDetail::create(['product_id' => $bundle->id, 'urutan' => 2, 'nama' => 'Sensor Radar', 'qty' => 2, 'satuan' => 'Unit', 'harga' => 5_000_000, 'subtotal' => 10_000_000]);
+    // Harga Sekarang tersimpan: bundle 36jt + 2 x 6jt = 48jt per unit (origin 40jt).
+    ProductDetail::create(['product_id' => $bundle->id, 'urutan' => 1, 'nama' => 'Datalogger BL-110', 'qty' => 1, 'satuan' => 'Unit', 'harga' => 30_000_000, 'harga_sekarang' => 36_000_000, 'subtotal' => 30_000_000]);
+    ProductDetail::create(['product_id' => $bundle->id, 'urutan' => 2, 'nama' => 'Sensor Radar', 'qty' => 2, 'satuan' => 'Unit', 'harga' => 5_000_000, 'harga_sekarang' => 6_000_000, 'subtotal' => 10_000_000]);
 
-    $komponen = Komponen::create(['company_id' => $company->id, 'kode' => 'MPPT-30A', 'nama' => 'MPPT Solar Charger 30A', 'satuan' => 'Unit', 'harga' => 1_500_000, 'is_active' => true]);
+    // Sengaja bukan origin x 1,2 (1,8jt): membuktikan yang dipakai harga Sekarang tersimpan.
+    $komponen = Komponen::create(['company_id' => $company->id, 'kode' => 'MPPT-30A', 'nama' => 'MPPT Solar Charger 30A', 'satuan' => 'Unit', 'harga' => 1_500_000, 'harga_sekarang' => 1_750_000, 'is_active' => true]);
 
     return [$company, $user, $bundle, $komponen];
 }

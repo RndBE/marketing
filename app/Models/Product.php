@@ -26,24 +26,24 @@ class Product extends Model
 
     /**
      * Harga satuan bundle yang diisikan ke form Usulan / Penawaran Harga saat
-     * bundle dipilih: jumlah harga tiap rincian (bila harga kosong, subtotal/qty),
-     * masing-masing sudah dinaikkan ke harga Sekarang. Rumus penjumlahannya sama
-     * dengan yang dipakai form-form itu sebelumnya; hanya harganya yang naik.
+     * bundle dipilih: jumlah harga Sekarang tiap rincian. Rumus penjumlahannya
+     * sama dengan yang dipakai form-form itu sebelumnya, termasuk cadangan untuk
+     * rincian lama berharga 0 tapi bersubtotal (subtotal/qty, lalu dinaikkan).
      * Butuh relasi `details` sudah dimuat.
      */
     public function hargaSatuanSekarang(): int
     {
         $unit = 0;
         foreach ($this->details as $d) {
-            $harga = (int) ($d->harga ?? 0);
+            $harga = $d->hargaSekarang();
             if ($harga <= 0) {
                 $qty = (float) ($d->qty ?? 1);
                 $sub = (int) ($d->subtotal ?? 0);
                 if ($sub > 0 && $qty > 0) {
-                    $harga = (int) round($sub / $qty);
+                    $harga = Komponen::hargaSekarangDari((int) round($sub / $qty));
                 }
             }
-            $unit += Komponen::hargaSekarangDari($harga);
+            $unit += $harga;
         }
 
         return $unit;

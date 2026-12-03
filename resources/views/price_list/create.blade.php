@@ -19,6 +19,9 @@
 
             <form method="POST" action="{{ route('price_list.store') }}" class="space-y-3" enctype="multipart/form-data">
                 @csrf
+                @if (($mode ?? 'origin') === 'sekarang')
+                    <input type="hidden" name="kembali" value="sekarang">
+                @endif
                 <div>
                     <label class="block text-xs font-semibold mb-1">Kode </label>
                     <input name="kode" value="{{ old('kode') }}"
@@ -70,7 +73,7 @@
                 </div>
 
                 <div class="flex justify-end gap-2">
-                    <a href="{{ route('price_list.index') }}"
+                    <a href="{{ route(($mode ?? 'origin') === 'sekarang' ? 'price_list.sekarang' : 'price_list.index') }}"
                         class="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold hover:bg-slate-50">Batal</a>
                     <button
                         class="rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-800">Simpan</button>

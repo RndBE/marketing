@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Komponen;
 use App\Models\Product;
 use App\Models\ProductDetail;
 use Illuminate\Database\QueryException;
@@ -10,8 +11,23 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 
+/**
+ * Bundle dan rinciannya milik bersama Bundle Origin dan Bundle Sekarang; yang
+ * berbeda hanya harga rincian:
+ *   - Origin   (`harga`, `subtotal`) : pembanding, diedit di Edit Bundle Origin.
+ *   - Sekarang (`harga_sekarang`)    : dipakai dokumen baru, diedit di Edit Bundle Sekarang.
+ * Halaman Sekarang memakai rute *_sekarang (izin view-harga-sekarang). Aksi yang
+ * dipakai kedua halaman (simpan bundle, hapus, duplikat) kembali ke halaman
+ * Sekarang bila form mengirim `kembali=sekarang`.
+ */
 class PriceListController extends Controller
 {
+    private const HALAMAN_DAFTAR = ['origin' => 'price_list.index', 'sekarang' => 'price_list.sekarang'];
+
+    private const HALAMAN_DETAIL = ['origin' => 'price_list.show', 'sekarang' => 'price_list.show_sekarang'];
+
+    private const HALAMAN_EDIT = ['origin' => 'price_list.edit', 'sekarang' => 'price_list.edit_sekarang'];
+
     public function index(Request $request)
     {
         [$data, $q, $perPage] = $this->daftarBundle($request);
@@ -20,9 +36,8 @@ class PriceListController extends Controller
     }
 
     /**
-     * Tampilan "Bundle Sekarang": daftar bundle yang sama, hanya baca, dengan
-     * harga tiap rincian dinaikkan memakai aturan Komponen Sekarang. Data bundle
-     * tidak diubah; penawaran dari bundle tetap memakai harga origin.
+     * Daftar "Bundle Sekarang": bundle yang sama dengan total harga Sekarang
+     * (qty x harga Sekarang tiap rincian) di samping total origin.
      */
     public function sekarang(Request $request)
     {
@@ -53,7 +68,7 @@ class PriceListController extends Controller
         $data = Product::query()
             ->withCount('details')
             ->withSum('details', 'subtotal')
-            ->when($denganRincian, fn ($query) => $query->with('details:id,product_id,urutan,qty,harga'))
+            ->when($denganRincian, fn ($query) => $query->with('details:id,product_id,urutan,qty,harga,harga_sekarang'))
             ->when($q !== '', function ($query) use ($q) {
                 $query->where(function ($nested) use ($q) {
                     $nested->where('nama', 'like', "%{$q}%")
@@ -69,9 +84,18 @@ class PriceListController extends Controller
         return [$data, $q, $perPage];
     }
 
-    public function create()
+    public function create(Request $request)
     {
-        return view('price_list.create');
+        $mode = $this->modeKembali($request);
+
+        return view('price_list.create', compact('mode'));
+    }
+
+    /** Halaman asal aksi bersama: Sekarang hanya bila diminta dan boleh. */
+    private function modeKembali(Request $request): string
+    {
+        return $request->input('kembali') === 'sekarang'
+            && $request->user()?->hasPermission('view-harga-sekarang') ? 'sekarang' : 'origin';
     }
 
     public function store(Request $request)
@@ -122,7 +146,7 @@ class PriceListController extends Controller
             throw $e;
         }
 
-        return redirect()->route('price_list.show', $product->id);
+        return redirect()->route(self::HALAMAN_DETAIL[$this->modeKembali($request)], $product->id);
     }
 
     public function show(Product $product)
@@ -139,8 +163,19 @@ class PriceListController extends Controller
 
     public function edit(Product $product)
     {
+        return $this->halamanEdit($product, 'origin');
+    }
+
+    public function editSekarang(Product $product)
+    {
+        return $this->halamanEdit($product, 'sekarang');
+    }
+
+    private function halamanEdit(Product $product, string $mode)
+    {
         $product->load(['details' => fn($q) => $q->orderBy('urutan')->orderBy('id')]);
-        return view('price_list.edit', compact('product'));
+
+        return view('price_list.edit', compact('product', 'mode'));
     }
 
     public function update(Request $request, Product $product)
@@ -197,32 +232,41 @@ class PriceListController extends Controller
             throw $e;
         }
 
-        return redirect()->route('price_list.show', $product->id);
+        return redirect()->route(self::HALAMAN_DETAIL[$this->modeKembali($request)], $product->id);
     }
 
-    public function destroy(Product $product)
+    public function destroy(Request $request, Product $product)
     {
         $product->delete();
-        return redirect()->route('price_list.index');
+        return redirect()->route(self::HALAMAN_DAFTAR[$this->modeKembali($request)]);
     }
 
     public function addDetail(Request $request, Product $product)
     {
-        $payload = $request->validate([
-            'nama' => ['required', 'string', 'max:255'],
-            'spesifikasi' => ['nullable', 'string'],
-            'qty' => ['required', 'numeric', 'min:0.01'],
-            'satuan' => ['nullable', 'string', 'max:50'],
-            'harga' => ['required', 'integer', 'min:0'],
-        ]);
+        return $this->tambahRincian($request, $product, 'origin');
+    }
 
-        return DB::transaction(function () use ($payload, $product) {
+    public function addDetailSekarang(Request $request, Product $product)
+    {
+        return $this->tambahRincian($request, $product, 'sekarang');
+    }
+
+    /**
+     * Rincian baru dari Edit Origin langsung dapat harga Sekarang bawaan (origin
+     * dinaikkan) supaya bundle di dokumen baru tidak Rp 0; dari Edit Sekarang,
+     * harga origin dibiarkan kosong.
+     */
+    private function tambahRincian(Request $request, Product $product, string $mode)
+    {
+        $payload = $this->validasiRincian($request);
+
+        return DB::transaction(function () use ($request, $payload, $product, $mode) {
             $urutan = (int) ProductDetail::where('product_id', $product->id)->max('urutan');
             $urutan = $urutan > 0 ? $urutan + 1 : 1;
 
             $qty = (float) $payload['qty'];
             $harga = (int) $payload['harga'];
-            $subtotal = (int) round($qty * $harga);
+            $hargaOrigin = $mode === 'sekarang' ? null : $harga;
 
             ProductDetail::create([
                 'product_id' => $product->id,
@@ -231,52 +275,95 @@ class PriceListController extends Controller
                 'spesifikasi' => $payload['spesifikasi'] ?? null,
                 'qty' => $qty,
                 'satuan' => $payload['satuan'] ?? null,
-                'harga' => $harga,
-                'subtotal' => $subtotal,
+                'harga' => $hargaOrigin,
+                'harga_sekarang' => $mode === 'sekarang' ? $harga : Komponen::hargaSekarangDari($harga),
+                'subtotal' => $this->subtotalOrigin($qty, $hargaOrigin),
             ]);
 
-            if ($this->wantsPartial(request())) {
-                return $this->detailsPartial($product);
+            if ($this->wantsPartial($request)) {
+                return $this->partialRincian($product, $mode);
             }
 
-            return redirect()->route('price_list.show', $product->id);
+            return redirect()->route(self::HALAMAN_DETAIL[$mode], $product->id);
         });
     }
 
     public function updateDetail(Request $request, Product $product, ProductDetail $detail)
     {
+        return $this->ubahRincian($request, $product, $detail, 'origin');
+    }
+
+    public function updateDetailSekarang(Request $request, Product $product, ProductDetail $detail)
+    {
+        return $this->ubahRincian($request, $product, $detail, 'sekarang');
+    }
+
+    /**
+     * Nama, spesifikasi, qty, dan satuan milik bersama; harga yang berubah hanya
+     * harga halaman ini. Subtotal origin dihitung ulang karena qty bisa berubah.
+     */
+    private function ubahRincian(Request $request, Product $product, ProductDetail $detail, string $mode)
+    {
         if ((int) $detail->product_id !== (int) $product->id)
             abort(404);
 
-        $payload = $request->validate([
+        $payload = $this->validasiRincian($request);
+
+        $qty = (float) $payload['qty'];
+        $harga = (int) $payload['harga'];
+
+        $data = [
+            'nama' => $payload['nama'],
+            'spesifikasi' => $payload['spesifikasi'] ?? null,
+            'qty' => $qty,
+            'satuan' => $payload['satuan'] ?? null,
+        ];
+
+        if ($mode === 'sekarang') {
+            $data['harga_sekarang'] = $harga;
+            $hargaOrigin = $detail->harga;
+        } else {
+            $data['harga'] = $harga;
+            $hargaOrigin = $harga;
+        }
+        $data['subtotal'] = $this->subtotalOrigin($qty, $hargaOrigin);
+
+        $detail->update($data);
+
+        if ($this->wantsPartial($request)) {
+            return $this->partialRincian($product, $mode);
+        }
+
+        return redirect()->route(self::HALAMAN_EDIT[$mode], $product->id);
+    }
+
+    private function validasiRincian(Request $request): array
+    {
+        return $request->validate([
             'nama' => ['required', 'string', 'max:255'],
             'spesifikasi' => ['nullable', 'string'],
             'qty' => ['required', 'numeric', 'min:0.01'],
             'satuan' => ['nullable', 'string', 'max:50'],
             'harga' => ['required', 'integer', 'min:0'],
         ]);
-
-        $qty = (float) $payload['qty'];
-        $harga = (int) $payload['harga'];
-        $subtotal = (int) round($qty * $harga);
-
-        $detail->update([
-            'nama' => $payload['nama'],
-            'spesifikasi' => $payload['spesifikasi'] ?? null,
-            'qty' => $qty,
-            'satuan' => $payload['satuan'] ?? null,
-            'harga' => $harga,
-            'subtotal' => $subtotal,
-        ]);
-
-        if ($this->wantsPartial($request)) {
-            return $this->detailsPartial($product);
-        }
-
-        return redirect()->route('price_list.edit', $product->id);
     }
 
-    public function deleteDetail(Product $product, ProductDetail $detail)
+    private function subtotalOrigin(float $qty, ?int $hargaOrigin): int
+    {
+        return $hargaOrigin === null ? 0 : (int) round($qty * $hargaOrigin);
+    }
+
+    public function deleteDetail(Request $request, Product $product, ProductDetail $detail)
+    {
+        return $this->hapusRincian($request, $product, $detail, 'origin');
+    }
+
+    public function deleteDetailSekarang(Request $request, Product $product, ProductDetail $detail)
+    {
+        return $this->hapusRincian($request, $product, $detail, 'sekarang');
+    }
+
+    private function hapusRincian(Request $request, Product $product, ProductDetail $detail, string $mode)
     {
         if ((int) $detail->product_id !== (int) $product->id)
             abort(404);
@@ -285,18 +372,19 @@ class PriceListController extends Controller
 
         $this->reorderDetails($product->id);
 
-        if ($this->wantsPartial(request())) {
-            return $this->detailsPartial($product);
+        if ($this->wantsPartial($request)) {
+            return $this->partialRincian($product, $mode);
         }
 
-        return redirect()->route('price_list.edit', $product->id);
+        return redirect()->route(self::HALAMAN_EDIT[$mode], $product->id);
     }
 
-    public function duplicate(Product $product)
+    public function duplicate(Request $request, Product $product)
     {
         $product->load('details');
+        $mode = $this->modeKembali($request);
 
-        return DB::transaction(function () use ($product) {
+        return DB::transaction(function () use ($product, $mode) {
             $new = Product::create([
                 'company_id' => $product->company_id,
                 'kode' => null,
@@ -314,14 +402,15 @@ class PriceListController extends Controller
                     'spesifikasi' => $d->spesifikasi,
                     'qty' => (float) ($d->qty ?? 1),
                     'satuan' => $d->satuan,
-                    'harga' => (int) ($d->harga ?? 0),
+                    'harga' => $d->harga,
+                    'harga_sekarang' => $d->harga_sekarang,
                     'subtotal' => (int) ($d->subtotal ?? 0),
                 ]);
             }
 
             $this->reorderDetails($new->id);
 
-            return redirect()->route('price_list.show', $new->id);
+            return redirect()->route(self::HALAMAN_DETAIL[$mode], $new->id);
         });
     }
 
@@ -336,14 +425,14 @@ class PriceListController extends Controller
 
     public function detailsPartial(Product $product)
     {
+        return $this->partialRincian($product, 'origin');
+    }
+
+    private function partialRincian(Product $product, string $mode)
+    {
         $product->load(['details' => fn($q) => $q->orderBy('urutan')->orderBy('id')]);
 
-        $unitPrice = 0;
-        foreach ($product->details as $d) {
-            $unitPrice += (int) ($d->harga ?? 0);
-        }
-
-        return view('price_list.partials.details_table', compact('product', 'unitPrice'));
+        return view('price_list.partials.details_table', compact('product', 'mode'));
     }
 
     private function wantsPartial(Request $request): bool

@@ -1629,10 +1629,11 @@
                 row.dataset.nama = k.nama || '';
                 row.dataset.spesifikasi = k.spesifikasi || '';
                 row.dataset.satuan = k.satuan || '';
-                row.dataset.harga = k.harga || 0;
+                // Penawaran memakai harga Sekarang komponen; origin hanya pembanding.
+                row.dataset.harga = k.harga_sekarang || 0;
                 row.innerHTML = `
                     <div class="font-semibold">${k.nama || '-'}</div>
-                    <div class="text-xs text-slate-500">${k.kode || ''} ${k.satuan ? '• ' + k.satuan : ''} ${k.harga ? '• Rp ' + Number(k.harga).toLocaleString('id-ID') : ''}</div>
+                    <div class="text-xs text-slate-500">${k.kode || ''} ${k.satuan ? '• ' + k.satuan : ''} ${k.harga_sekarang ? '• Rp ' + Number(k.harga_sekarang).toLocaleString('id-ID') : ''}</div>
                 `;
                 dropdown.appendChild(row);
             });

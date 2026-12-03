@@ -39,10 +39,20 @@ class CariKomponen extends Tool
                 ->orWhere('spesifikasi', 'like', $like));
         }
 
+        // `harga` yang dilihat asisten adalah harga Sekarang, harga yang sama
+        // dengan yang dipakai `buat-penawaran` untuk `komponen_id`.
         $komponen = $query->orderBy('nama')
             ->limit($data['limit'] ?? 15)
-            ->get(['id', 'kode', 'nama', 'spesifikasi', 'satuan', 'harga']);
+            ->get(['id', 'kode', 'nama', 'spesifikasi', 'satuan', 'harga', 'harga_sekarang'])
+            ->map(fn (Komponen $k) => [
+                'id' => $k->id,
+                'kode' => $k->kode,
+                'nama' => $k->nama,
+                'spesifikasi' => $k->spesifikasi,
+                'satuan' => $k->satuan,
+                'harga' => $k->hargaSekarang(),
+            ]);
 
-        return Response::structured(['komponen' => $komponen->toArray()]);
+        return Response::structured(['komponen' => $komponen->values()->all()]);
     }
 }

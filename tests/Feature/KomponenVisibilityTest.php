@@ -112,8 +112,8 @@ test('komponen index shows management actions for active components from every c
         ->assertSee("data-id=\"{$ownedActive->id}\"", false);
 });
 
-test('komponen sekarang view shows origin price and the raised price without naming the percent', function () {
-    $company = komponenTestCompany('KOMP-NAIK');
+function komponenSekarangUser(Company $company): User
+{
     $user = komponenUserWithPricelistPermission($company);
     $roleSekarang = Role::create(['name' => 'Akses Harga Sekarang', 'slug' => 'akses-harga-sekarang-' . uniqid()]);
     $roleSekarang->permissions()->attach(Permission::firstOrCreate(
@@ -122,6 +122,15 @@ test('komponen sekarang view shows origin price and the raised price without nam
     )->id);
     $user->roles()->attach($roleSekarang->id);
 
+    return $user;
+}
+
+test('komponen sekarang page shows origin as comparison and manages the sekarang price', function () {
+    $company = komponenTestCompany('KOMP-NAIK');
+    $user = komponenSekarangUser($company);
+
+    // harga_sekarang belum diisi: tampil origin dinaikkan.
+    // 56.194.737 x 1,2 = 67.433.684,4 -> dibulatkan ke 67.433.684
     $komponen = Komponen::create([
         'company_id' => $company->id,
         'kode' => 'NAIK-ONE',
@@ -139,27 +148,136 @@ test('komponen sekarang view shows origin price and the raised price without nam
         'is_active' => false,
     ]);
 
-    // 56.194.737 x 1,2 = 67.433.684,4 -> dibulatkan ke 67.433.684
-    expect($komponen->hargaNaik())->toBe(67433684);
+    expect(Komponen::hargaSekarangDari(56194737))->toBe(67433684)
+        ->and($komponen->hargaSekarang())->toBe(67433684);
 
     $this->actingAs($user)->get(route('komponen.sekarang'))
         ->assertOk()
         ->assertSee('Komponen Sekarang')
+        ->assertSee('Harga Origin')
         ->assertSee('Harga Sekarang')
         ->assertDontSee('20%')
         ->assertSee('Datalogger Naik')
         ->assertSee('Rp 56.194.737')
         ->assertSee('Rp 67.433.684')
         ->assertDontSee('Komponen Naik Nonaktif')
-        // hanya baca: tidak ada tombol edit/hapus komponen
-        ->assertDontSee("data-id=\"{$komponen->id}\"", false)
-        ->assertDontSee(route('komponen.destroy', $komponen), false);
+        // bisa dikelola: edit memakai harga Sekarang, form ke rute Sekarang
+        ->assertSee("data-id=\"{$komponen->id}\"", false)
+        ->assertSee('data-harga="67433684"', false)
+        ->assertSee(route('komponen.sekarang.store'), false)
+        ->assertSee(route('komponen.sekarang.bulk-import'), false)
+        ->assertSee(url('/komponen/sekarang'), false);
 
     $this->actingAs($user)->get(route('komponen.index'))
         ->assertOk()
         ->assertSee('Komponen Origin')
+        ->assertSee('data-harga="56194737"', false)
         ->assertSee(route('komponen.sekarang'), false)
         ->assertDontSee('20%');
+});
+
+test('editing one price never touches the other price', function () {
+    $company = komponenTestCompany('KOMP-PISAH');
+    $user = komponenSekarangUser($company);
+
+    $komponen = Komponen::create([
+        'company_id' => $company->id,
+        'kode' => 'PISAH-1',
+        'nama' => 'Sensor Pisah',
+        'satuan' => 'Unit',
+        'harga' => 1000000,
+        'harga_sekarang' => 1200000,
+        'is_active' => true,
+    ]);
+
+    $this->actingAs($user)
+        ->put(route('komponen.sekarang.update', $komponen), [
+            'kode' => 'PISAH-1', 'nama' => 'Sensor Pisah Baru', 'satuan' => 'Unit',
+            'harga' => 1500000, 'is_active' => 1,
+        ])
+        ->assertRedirect(route('komponen.sekarang'));
+
+    expect($komponen->fresh()->only(['nama', 'harga', 'harga_sekarang']))
+        ->toBe(['nama' => 'Sensor Pisah Baru', 'harga' => 1000000, 'harga_sekarang' => 1500000]);
+
+    $this->actingAs($user)
+        ->put(route('komponen.update', $komponen), [
+            'kode' => 'PISAH-1', 'nama' => 'Sensor Pisah Baru', 'satuan' => 'Unit',
+            'harga' => 900000, 'is_active' => 1,
+        ])
+        ->assertRedirect(route('komponen.index'));
+
+    expect($komponen->fresh()->only(['harga', 'harga_sekarang']))
+        ->toBe(['harga' => 900000, 'harga_sekarang' => 1500000]);
+});
+
+test('new components get prices by the page they are added from', function () {
+    $company = komponenTestCompany('KOMP-BARU');
+    $user = komponenSekarangUser($company);
+
+    $this->actingAs($user)
+        ->post(route('komponen.sekarang.store'), ['kode' => 'BARU-SKR', 'nama' => 'Baru Sekarang', 'harga' => 5000])
+        ->assertRedirect(route('komponen.sekarang'));
+    $this->actingAs($user)
+        ->post(route('komponen.store'), ['kode' => 'BARU-ORI', 'nama' => 'Baru Origin', 'harga' => 1000])
+        ->assertRedirect(route('komponen.index'));
+
+    // dari Sekarang: origin kosong; dari Origin: Sekarang terisi origin dinaikkan
+    expect(Komponen::where('kode', 'BARU-SKR')->first()->only(['harga', 'harga_sekarang']))
+        ->toBe(['harga' => null, 'harga_sekarang' => 5000])
+        ->and(Komponen::where('kode', 'BARU-ORI')->first()->only(['harga', 'harga_sekarang']))
+        ->toBe(['harga' => 1000, 'harga_sekarang' => 1200]);
+
+    $this->actingAs($user)->get(route('komponen.index'))
+        ->assertOk()
+        ->assertSee('Baru Sekarang')
+        ->assertDontSee('Rp 0');
+});
+
+test('csv import fills only the price of the importing page', function () {
+    $company = komponenTestCompany('KOMP-IMPOR');
+    $user = komponenSekarangUser($company);
+
+    Komponen::create([
+        'company_id' => $company->id,
+        'kode' => 'IMP-1',
+        'nama' => 'Lama',
+        'harga' => 1000,
+        'harga_sekarang' => 1200,
+        'is_active' => true,
+    ]);
+
+    $csv = "nama,kode,satuan,harga\nLama Diubah,IMP-1,Unit,\"2,500\"\nImpor Baru,IMP-2,Unit,7000\n";
+
+    $this->actingAs($user)
+        ->post(route('komponen.sekarang.bulk-import'), [
+            'csv_file' => \Illuminate\Http\UploadedFile::fake()->createWithContent('komponen.csv', $csv),
+        ])
+        ->assertRedirect(route('komponen.sekarang'));
+
+    expect(Komponen::where('kode', 'IMP-1')->first()->only(['nama', 'harga', 'harga_sekarang']))
+        ->toBe(['nama' => 'Lama Diubah', 'harga' => 1000, 'harga_sekarang' => 2500])
+        ->and(Komponen::where('kode', 'IMP-2')->first()->only(['harga', 'harga_sekarang']))
+        ->toBe(['harga' => null, 'harga_sekarang' => 7000]);
+});
+
+test('deleting from komponen sekarang returns there only for permitted users', function () {
+    $company = komponenTestCompany('KOMP-HAPUS');
+    $user = komponenSekarangUser($company);
+    $biasa = komponenUserWithPricelistPermission($company);
+
+    $satu = Komponen::create(['company_id' => $company->id, 'nama' => 'Hapus Satu', 'harga' => 1, 'is_active' => true]);
+    $dua = Komponen::create(['company_id' => $company->id, 'nama' => 'Hapus Dua', 'harga' => 1, 'is_active' => true]);
+
+    $this->actingAs($user)
+        ->delete(route('komponen.destroy', $satu), ['kembali' => 'sekarang'])
+        ->assertRedirect(route('komponen.sekarang'));
+
+    $this->actingAs($biasa)
+        ->delete(route('komponen.destroy', $dua), ['kembali' => 'sekarang'])
+        ->assertRedirect(route('komponen.index'));
+
+    expect(Komponen::whereIn('id', [$satu->id, $dua->id])->count())->toBe(0);
 });
 
 test('user with pricelist permission can update and delete components from another company', function () {

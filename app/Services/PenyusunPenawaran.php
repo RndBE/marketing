@@ -192,8 +192,8 @@ final class PenyusunPenawaran
             'discount_value' => $data['diskon']['nilai'] ?? null,
         ]);
 
-        // Rincian bawaan bundle memakai harga Sekarang (harga origin price list yang
-        // sudah dinaikkan), bukan harga origin yang tersimpan di product_details.
+        // Rincian bawaan bundle memakai harga Sekarang yang tersimpan di
+        // product_details.harga_sekarang, bukan harga origin.
         $rincian = $data['rincian'] ?? $product?->details->map(fn ($pd) => [
             'nama' => $pd->nama,
             'spesifikasi' => $pd->spesifikasi,
@@ -205,9 +205,10 @@ final class PenyusunPenawaran
         foreach (array_values($rincian) as $i => $detail) {
             $detail = array_filter($detail, fn ($value) => $value !== null);
 
+            // Komponen dari katalog juga memakai harga Sekarang; origin hanya pembanding.
             if (! empty($detail['komponen_id'])) {
                 $komponen = Komponen::findOrFail($detail['komponen_id']);
-                $detail += $komponen->only(['nama', 'spesifikasi', 'satuan', 'harga']);
+                $detail += $komponen->only(['nama', 'spesifikasi', 'satuan']) + ['harga' => $komponen->hargaSekarang()];
             }
 
             $qty = (float) ($detail['qty'] ?? 1);

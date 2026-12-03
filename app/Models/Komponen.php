@@ -9,9 +9,10 @@ class Komponen extends Model
     protected $table = 'komponen';
 
     /**
-     * Kenaikan untuk tampilan "Komponen Sekarang". Harga naik tidak disimpan di tabel:
-     * selalu dihitung dari `harga` (Komponen Origin), jadi mengubah harga origin
-     * otomatis mengubah harga naiknya juga.
+     * Kenaikan bawaan untuk mengisi harga Sekarang secara otomatis: saat komponen
+     * atau rincian bundle ditambahkan lewat halaman Origin, dan untuk baris lama
+     * yang harga Sekarang-nya masih kosong. Harga Sekarang yang sudah tersimpan
+     * tidak dihitung ulang.
      */
     public const PERSEN_NAIK = 20;
 
@@ -22,12 +23,14 @@ class Komponen extends Model
         'spesifikasi',
         'satuan',
         'harga',
+        'harga_sekarang',
         'is_active',
         'foto',
     ];
 
     protected $casts = [
         'harga' => 'integer',
+        'harga_sekarang' => 'integer',
         'is_active' => 'boolean',
     ];
 
@@ -36,16 +39,18 @@ class Komponen extends Model
         return $this->belongsTo(Company::class);
     }
 
-    /** Harga origin dinaikkan PERSEN_NAIK persen, dibulatkan ke rupiah terdekat. */
-    public function hargaNaik(): int
+    /**
+     * Harga Sekarang yang dipakai halaman Sekarang dan dokumen baru: nilai yang
+     * tersimpan, atau origin dinaikkan bila belum pernah diisi.
+     */
+    public function hargaSekarang(): int
     {
-        return self::hargaSekarangDari((int) $this->harga);
+        return $this->harga_sekarang !== null
+            ? (int) $this->harga_sekarang
+            : self::hargaSekarangDari((int) ($this->harga ?? 0));
     }
 
-    /**
-     * Aturan "harga sekarang" yang dipakai bersama Komponen Sekarang dan Bundle
-     * Sekarang, supaya keduanya selalu naik dengan persen yang sama.
-     */
+    /** Origin dinaikkan PERSEN_NAIK persen, dibulatkan ke rupiah terdekat. */
     public static function hargaSekarangDari(int $hargaOrigin): int
     {
         return (int) round($hargaOrigin * (100 + self::PERSEN_NAIK) / 100);

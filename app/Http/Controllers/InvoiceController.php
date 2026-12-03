@@ -365,7 +365,7 @@ class InvoiceController extends Controller
             $urutanDetail = 1;
             foreach ($product->details as $pd) {
                 $dQty = (float) ($pd->qty ?? 1);
-                $harga = (int) ($pd->harga ?? 0);
+                $harga = $pd->hargaSekarang(); // dokumen baru memakai harga Sekarang
 
                 InvoiceItemDetail::create([
                     'invoice_item_id' => $item->id,
@@ -611,7 +611,7 @@ class InvoiceController extends Controller
                     }
 
                     $detailQty = (float) ($productDetail->qty ?? 1) * $newQty;
-                    $harga = (int) ($detail->harga ?? $productDetail->harga ?? 0);
+                    $harga = (int) ($detail->harga ?? $productDetail->hargaSekarang());
 
                     $detail->update([
                         'qty' => $detailQty,

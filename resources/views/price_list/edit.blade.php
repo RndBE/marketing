@@ -1,11 +1,30 @@
 @extends('layouts.app', ['title' => 'Edit Bundle'])
 
+{{--
+    Satu halaman untuk dua harga. $mode 'origin' mengubah harga origin rincian,
+    'sekarang' mengubah harga Sekarang (rute *_sekarang). Data bundle dan
+    rincian selain harga milik bersama.
+--}}
+@php
+    $sekarang = ($mode ?? 'origin') === 'sekarang';
+    $halamanDetail = route($sekarang ? 'price_list.show_sekarang' : 'price_list.show', $product->id);
+@endphp
+
 @section('content')
     <div class="w-full">
         <div class="mb-5">
-            <h1 class="text-xl font-semibold">Edit Bundle</h1>
+            <h1 class="text-xl font-semibold">{{ $sekarang ? 'Edit Bundle Sekarang' : 'Edit Bundle' }}</h1>
             <div class="text-sm text-slate-500">{{ $product->nama }}</div>
         </div>
+
+        @if (auth()->user()?->hasPermission('view-harga-sekarang'))
+            <div class="mb-4 inline-flex rounded-xl border border-slate-200 bg-white p-1 text-sm">
+                <a href="{{ route('price_list.edit', $product->id) }}"
+                    class="rounded-lg px-4 py-1.5 font-semibold {{ $sekarang ? 'text-slate-600 hover:bg-slate-100' : 'bg-slate-900 text-white' }}">Harga Origin</a>
+                <a href="{{ route('price_list.edit_sekarang', $product->id) }}"
+                    class="rounded-lg px-4 py-1.5 font-semibold {{ $sekarang ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100' }}">Harga Sekarang</a>
+            </div>
+        @endif
 
         @if ($errors->any())
             <div class="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">
@@ -22,6 +41,9 @@
             enctype="multipart/form-data">
             @csrf
             @method('PUT')
+            @if ($sekarang)
+                <input type="hidden" name="kembali" value="sekarang">
+            @endif
 
             <div>
                 <label class="block text-xs font-semibold mb-1">Kode (opsional)</label>
@@ -81,7 +103,7 @@
             </div>
 
             <div class="flex justify-end gap-2">
-                <a href="{{ route('price_list.show', $product->id) }}"
+                <a href="{{ $halamanDetail }}"
                     class="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold hover:bg-slate-50">Kembali</a>
                 <button
                     class="rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-800">Simpan</button>
@@ -93,13 +115,21 @@
             <div class="flex items-center justify-between mb-3">
                 <div>
                     <div class="text-sm font-semibold">Item dalam Bundle</div>
-                    <div class="text-xs text-slate-500">Tambah / edit / hapus tanpa reload</div>
+                    <div class="text-xs text-slate-500">
+                        Tambah / edit / hapus tanpa reload.
+                        @if ($sekarang)
+                            Harga yang diisi di sini adalah Harga Sekarang; Harga Origin tidak berubah.
+                        @elseif (auth()->user()?->hasPermission('view-harga-sekarang'))
+                            Harga yang diisi di sini adalah Harga Origin; Harga Sekarang diubah di tab Harga Sekarang.
+                        @endif
+                    </div>
                 </div>
-                <a href="{{ route('price_list.show', $product->id) }}"
+                <a href="{{ $halamanDetail }}"
                     class="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold hover:bg-slate-50">Preview</a>
             </div>
 
-            <form id="add-detail-form" method="POST" action="{{ route('price_list.details.add', $product->id) }}"
+            <form id="add-detail-form" method="POST"
+                action="{{ route($sekarang ? 'price_list.details.add_sekarang' : 'price_list.details.add', $product->id) }}"
                 class="space-y-3">
                 @csrf
                 {{-- Searchable Komponen Select --}}
@@ -132,6 +162,7 @@
                     </div>
                     <div class="md:col-span-2">
                         <input name="harga" id="detail-harga" value="0" inputmode="numeric"
+                            title="{{ $sekarang ? 'Harga Sekarang' : 'Harga Origin' }}"
                             class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm rupiah-input"
                             required>
                     </div>
@@ -146,7 +177,7 @@
             </form>
 
             <div id="details-wrap" class="mt-4">
-                @include('price_list.partials.details_table', ['product' => $product, 'unitPrice' => 0])
+                @include('price_list.partials.details_table', ['product' => $product, 'mode' => $sekarang ? 'sekarang' : 'origin'])
             </div>
         </div>
 
@@ -287,7 +318,7 @@
                 document.getElementById('detail-nama').value = k.nama || ''
                 document.getElementById('detail-spesifikasi').value = k.spesifikasi || ''
                 document.getElementById('detail-satuan').value = k.satuan || ''
-                const hargaDigits = String(k.harga || 0).replace(/\D/g, '')
+                const hargaDigits = String(k.{{ $sekarang ? 'harga_sekarang' : 'harga' }} || 0).replace(/\D/g, '')
                 document.getElementById('detail-harga').value = formatRupiahDigits(hargaDigits)
             }
 

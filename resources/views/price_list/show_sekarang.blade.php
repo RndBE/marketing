@@ -10,15 +10,52 @@
         Kembali ke Bundle Sekarang
     </a>
 
-    <div class="mb-5">
-        <div class="text-xs text-slate-500">Bundle · Harga Sekarang</div>
-        <h1 class="text-xl font-semibold">{{ $product->nama }}</h1>
-        <div class="mt-1 text-sm text-slate-500">{{ $product->kode ?? '-' }}</div>
-        <div class="mt-2 whitespace-pre-wrap text-sm text-slate-600">{{ $product->deskripsi }}</div>
-        <div class="mt-3 text-sm font-semibold text-slate-800">Harga Satuan Bundle: Rp
-            {{ number_format((int) $unitPrice, 0, ',', '.') }}</div>
-        <div class="mt-1 text-xs text-slate-500">
-            Hanya baca. Untuk mengubah item atau harga, buka tab Harga Origin lalu Edit.
+    <div class="flex flex-col gap-3 md:flex-row md:items-start md:justify-between mb-5">
+        <div class="min-w-0 flex-1">
+            <div class="text-xs text-slate-500">Bundle · Harga Sekarang</div>
+            <h1 class="text-xl font-semibold">{{ $product->nama }}</h1>
+            <div class="mt-1 text-sm text-slate-500">{{ $product->kode ?? '-' }}</div>
+            <div class="mt-2 whitespace-pre-wrap text-sm text-slate-600">{{ $product->deskripsi }}</div>
+            <div class="mt-3 text-sm font-semibold text-slate-800">Harga Satuan Bundle: Rp
+                {{ number_format((int) $unitPrice, 0, ',', '.') }}</div>
+            <div class="mt-1 text-xs text-slate-500">
+                Harga Sekarang dipakai untuk penawaran baru. Harga Origin hanya pembanding.
+            </div>
+        </div>
+
+        <div class="flex flex-wrap gap-2 md:shrink-0 md:flex-nowrap">
+            <form method="POST" action="{{ route('price_list.duplicate', $product->id) }}" data-duplicate-submit
+                data-confirm-title="Duplikat Bundle?"
+                data-confirm-duplicate="Salinan baru akan dibuat dari bundle {{ $product->nama }}, lengkap dengan Harga Origin dan Harga Sekarang. Data bundle asli tidak berubah.">
+                @csrf
+                <input type="hidden" name="kembali" value="sekarang">
+                <button data-duplicate-button type="submit"
+                    class="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold transition hover:bg-slate-50 disabled:cursor-wait disabled:opacity-70">
+                    <svg data-duplicate-spinner aria-hidden="true" class="hidden h-4 w-4 animate-spin"
+                        viewBox="0 0 24 24" fill="none">
+                        <circle class="opacity-25" cx="12" cy="12" r="9" stroke="currentColor"
+                            stroke-width="3" />
+                        <path class="opacity-75" fill="currentColor" d="M12 3a9 9 0 0 1 9 9h-3a6 6 0 0 0-6-6V3Z" />
+                    </svg>
+                    <span data-duplicate-label data-idle-label="Duplikat"
+                        data-loading-label="Menduplikat...">Duplikat</span>
+                </button>
+            </form>
+
+            <a href="{{ route('price_list.edit_sekarang', $product->id) }}"
+                class="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold hover:bg-slate-50">Edit</a>
+
+            <form method="POST" action="{{ route('price_list.destroy', $product->id) }}"
+                data-confirm-title="Hapus Bundle?"
+                data-confirm-delete="Bundle {{ $product->nama }} akan dihapus secara permanen dari Bundle Origin dan Bundle Sekarang. Tindakan ini tidak dapat dibatalkan.">
+                @csrf
+                @method('DELETE')
+                <input type="hidden" name="kembali" value="sekarang">
+                <button type="submit"
+                    class="rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-sm font-semibold text-rose-700 hover:bg-rose-100">
+                    Hapus
+                </button>
+            </form>
         </div>
     </div>
 
@@ -52,7 +89,7 @@
                             </td>
                             <td class="px-3 py-2 text-right">{{ number_format((float) $d->qty, 2, ',', '.') }}</td>
                             <td class="px-3 py-2">{{ $d->satuan }}</td>
-                            <td class="px-3 py-2 text-right whitespace-nowrap text-slate-500">Rp {{ number_format((int) $d->harga, 0, ',', '.') }}</td>
+                            <td class="px-3 py-2 text-right whitespace-nowrap text-slate-500">{{ $d->harga === null ? '-' : 'Rp ' . number_format((int) $d->harga, 0, ',', '.') }}</td>
                             <td class="px-3 py-2 text-right whitespace-nowrap">Rp {{ number_format($d->hargaSekarang(), 0, ',', '.') }}</td>
                             <td class="px-3 py-2 text-right whitespace-nowrap font-semibold">Rp {{ number_format($d->subtotalSekarang(), 0, ',', '.') }}</td>
                         </tr>

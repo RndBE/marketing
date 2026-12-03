@@ -86,10 +86,8 @@
                                     </td>
                                     <td class="px-3 py-2 text-right">{{ number_format((float) $d->qty, 2, ',', '.') }}</td>
                                     <td class="px-3 py-2">{{ $d->satuan }}</td>
-                                    <td class="px-3 py-2 text-right">Rp {{ number_format((int) $d->harga, 0, ',', '.') }}
-                                    </td>
-                                    <td class="px-3 py-2 text-right font-semibold">Rp
-                                        {{ number_format((int) $d->subtotal, 0, ',', '.') }}</td>
+                                    <td class="px-3 py-2 text-right">{{ $d->harga === null ? '-' : 'Rp ' . number_format((int) $d->harga, 0, ',', '.') }}</td>
+                                    <td class="px-3 py-2 text-right font-semibold">{{ $d->harga === null ? '-' : 'Rp ' . number_format((int) $d->subtotal, 0, ',', '.') }}</td>
 
                                 </tr>
                             @empty

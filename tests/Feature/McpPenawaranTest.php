@@ -3,6 +3,7 @@
 use App\Mcp\Servers\PenawaranServer;
 use App\Mcp\Tools\BuatPenawaran;
 use App\Mcp\Tools\CariBundle;
+use App\Mcp\Tools\CariKomponen;
 use App\Mcp\Tools\CariPenawaranSerupa;
 use App\Models\Company;
 use App\Models\Penawaran;
@@ -20,9 +21,10 @@ test('buat-penawaran membuat penawaran lengkap dengan bundle, item custom dari k
             ['judul' => 'Catu daya tambahan', 'rincian' => [['komponen_id' => $komponen->id, 'qty' => 2]]],
         ],
     ])->assertOk()->assertHasNoErrors()
-        // Bundle memakai harga Sekarang: 40jt origin -> 48jt. Komponen katalog tetap origin.
-        // (3 x 48jt + 2 x 1,5jt) - 10% = 132,3jt; + PPN 11% = 146.853.000
-        ->assertSee(['"dpp":132300000', '"total":146853000']);
+        // Bundle dan komponen katalog memakai harga Sekarang tersimpan: bundle 48jt
+        // (origin 40jt), komponen 1,75jt (origin 1,5jt).
+        // (3 x 48jt + 2 x 1,75jt) - 10% = 132,75jt; + PPN 11% = 147.352.500
+        ->assertSee(['"dpp":132750000', '"total":147352500']);
 
     $penawaran = Penawaran::with(['docNumber', 'items.details', 'approval.steps', 'cover', 'validity', 'signatures'])->sole();
 
@@ -42,7 +44,7 @@ test('buat-penawaran membuat penawaran lengkap dengan bundle, item custom dari k
         ->and($itemBundle->subtotal)->toBe(144_000_000)
         ->and($itemCustom->tipe)->toBe('custom')
         ->and($itemCustom->details->first()->only(['nama', 'harga', 'subtotal']))
-        ->toBe(['nama' => 'MPPT Solar Charger 30A', 'harga' => 1_500_000, 'subtotal' => 3_000_000]);
+        ->toBe(['nama' => 'MPPT Solar Charger 30A', 'harga' => 1_750_000, 'subtotal' => 3_500_000]);
 });
 
 test('buat-penawaran menolak item custom tanpa rincian dan perusahaan lain untuk non-admin', function () {
@@ -69,6 +71,10 @@ test('cari-bundle menemukan bundle lewat rinciannya dan cari-penawaran-serupa ha
 
     PenawaranServer::actingAs($user)->tool(CariBundle::class, ['q' => 'awlr radar'])
         ->assertOk()->assertSee(['"id":'.$bundle->id, '"harga_per_unit":48000000']);
+
+    // Asisten hanya melihat harga Sekarang komponen, bukan origin.
+    PenawaranServer::actingAs($user)->tool(CariKomponen::class, ['q' => 'MPPT'])
+        ->assertOk()->assertSee('"harga":1750000')->assertDontSee('1500000');
 
     foreach ([$user, $rekan] as $pemilik) {
         PenawaranServer::actingAs($pemilik)->tool(BuatPenawaran::class, [
