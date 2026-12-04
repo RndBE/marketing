@@ -852,8 +852,18 @@
 
                                         @php
                                             $ttdSrc = null;
+                                            // Ttd pembuat penawaran hanya jadi cadangan kalau penanda tangannya
+                                            // memang pembuat itu sendiri. Kalau ttd baris ini sudah dihapus untuk
+                                            // orang lain, jangan tampilkan ttd pembuat di bawah nama orang itu.
+                                            $creatorName = trim((string) ($penawaran->user?->name ?? ''));
+                                            $signedByCreator =
+                                                $signatureName !== '' &&
+                                                strcasecmp($signatureName, $creatorName) === 0;
                                             foreach (
-                                                array_filter([$sg->ttd_path ?? null, $penawaran->user?->ttd ?? null])
+                                                array_filter([
+                                                    $sg->ttd_path ?? null,
+                                                    $signedByCreator ? $penawaran->user?->ttd ?? null : null,
+                                                ])
                                                 as $candidateTtd
                                             ) {
                                                 $ttdSrc = $pdfImageDataUri($candidateTtd);

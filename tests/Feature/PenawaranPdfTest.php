@@ -289,6 +289,81 @@ test('penawaran pdf falls back to storage url when signature file is not local',
         ->toContain('/storage/signatures/missing-afif.png');
 });
 
+/** Render penawaran_full untuk satu baris tanda tangan; pembuat penawaran punya ttd sendiri. */
+function penawaranPdfHtmlTtdPembuat(string $namaPembuat, string $namaPenandaTangan, ?string $ttdBaris): string
+{
+    Storage::fake('public');
+    config(['app.url' => 'https://marketing.test']);
+
+    $company = Company::firstOrCreate(
+        ['code' => 'PDF-TTD-CREATOR'],
+        ['name' => 'PDF Signature Creator Company']
+    );
+    $user = User::factory()->create([
+        'company_id' => $company->id,
+        'name' => $namaPembuat,
+        'ttd' => 'signatures/ttd-pembuat.png',
+    ]);
+    $penawaran = Penawaran::create([
+        'company_id' => $company->id,
+        'id_user' => $user->id,
+        'judul' => 'Penawaran Ttd Pembuat',
+        'instansi_tujuan' => 'Instansi Test',
+        'tanggal_penawaran' => '2026-12-04',
+        'date_created' => now()->timestamp,
+        'date_updated' => now()->timestamp,
+    ]);
+    PenawaranSignature::create([
+        'penawaran_id' => $penawaran->id,
+        'urutan' => 1,
+        'nama' => $namaPenandaTangan,
+        'jabatan' => 'Direktur',
+        'kota' => 'Sleman',
+        'tanggal' => '2026-12-04',
+        'ttd_path' => $ttdBaris,
+    ]);
+
+    $penawaran->load(['docNumber', 'cover', 'company', 'validity', 'terms', 'user.roles', 'signatures', 'items.details']);
+
+    return view('documents.penawaran_full', [
+        'penawaran' => $penawaran,
+        'docNo' => 'PNW-TTD-PEMBUAT',
+        'total' => 0,
+        'kop' => [
+            'logo' => public_path('images/logo_arsol.png'),
+            'stamp' => public_path('images/cap_arsol.png'),
+            'nama' => $company->name,
+            'alamat' => 'Alamat Test',
+            'telp' => '000',
+            'email' => 'test@example.com',
+        ],
+        'pricelistMode' => false,
+    ])->render();
+}
+
+test('penawaran pdf does not print the creator ttd under another signer whose ttd was removed', function () {
+    $html = penawaranPdfHtmlTtdPembuat('Kesi Kosasi', 'Yanu Hertanto', null);
+
+    expect($html)
+        ->toContain('Yanu Hertanto')
+        ->not()->toContain('signatures/ttd-pembuat.png');
+});
+
+test('penawaran pdf still falls back to the creator ttd when the creator signs', function () {
+    // Huruf besar/kecil pada nama tidak berpengaruh ("Aris Apriansyah" vs "aris apriansyah")
+    $html = penawaranPdfHtmlTtdPembuat('aris apriansyah', 'Aris Apriansyah', null);
+
+    expect($html)->toContain('/storage/signatures/ttd-pembuat.png');
+});
+
+test('penawaran pdf prefers the ttd saved on the signature row over the creator ttd', function () {
+    $html = penawaranPdfHtmlTtdPembuat('Kesi Kosasi', 'Yanu Hertanto', 'signatures/ttd-yanu.png');
+
+    expect($html)
+        ->toContain('/storage/signatures/ttd-yanu.png')
+        ->not()->toContain('signatures/ttd-pembuat.png');
+});
+
 test('penawaran pdf raises akhmad zaeni signature slightly', function () {
     Storage::fake('public');
 
