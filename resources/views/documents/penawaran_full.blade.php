@@ -763,6 +763,18 @@
                 </td>
             </tr>
         </table>
+        {{-- Terbilang dari angka terakhir di kotak ringkasan: Total Harga bila pajak
+             aktif, selain itu harga setelah diskon (atau harga bila tanpa diskon). --}}
+        @if ($showTerbilang ?? true)
+            @php
+                $angkaTerbilang = $penawaran->tax_enabled
+                    ? (int) $grandTotal
+                    : ($hasAnyDiscount ? (int) $hargaSebelumPajak : (int) $hargaBaris1);
+            @endphp
+            <div style="margin-top:4px; text-align:right; font-style:italic;">
+                <strong>Terbilang:</strong> {{ \App\Support\Terbilang::rupiah($angkaTerbilang) }}
+            </div>
+        @endif
         @endif
 
         @if ($hasTerms || $signatureRows->count())

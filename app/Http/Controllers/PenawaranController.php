@@ -1210,6 +1210,9 @@ class PenawaranController extends Controller
         $pricelistMode = in_array($mode, ['pricelist', 'pricelist_total', 'pricelist_volume'], true);
         $showTotalSummary = $mode !== 'pricelist';
         $volumeLikeFull = $mode === 'pricelist_volume';
+        // terbilang=0 menyembunyikan baris "Terbilang" di bawah ringkasan total; tanpa
+        // parameter ini baris itu tampil.
+        $showTerbilang = $request->boolean('terbilang', true);
 
         $penawaran->load([
             'docNumber',
@@ -1244,6 +1247,7 @@ class PenawaranController extends Controller
             'pricelistMode' => $pricelistMode,
             'showTotalSummary' => $showTotalSummary,
             'volumeLikeFull' => $volumeLikeFull,
+            'showTerbilang' => $showTerbilang,
         ])
             ->setPaper('a4', 'portrait')
             ->setOption('isRemoteEnabled', true)

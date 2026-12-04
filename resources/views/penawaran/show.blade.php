@@ -125,6 +125,18 @@
                 </summary>
                 <div
                     class="absolute right-0 z-20 mt-1 w-56 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg">
+                    {{-- Pilihan ini berlaku untuk semua mode di bawah: menambah ?terbilang=0 ke
+                         tautan unduh bila dimatikan. Berada di luar <a> karena tautan unduh
+                         mengganti isinya saat menampilkan "Menyiapkan PDF...". --}}
+                    <label for="pdf-terbilang-toggle"
+                        class="flex cursor-pointer select-none items-center gap-2 bg-slate-50 px-4 py-2.5 text-sm font-semibold text-slate-700">
+                        <input id="pdf-terbilang-toggle" type="checkbox" checked
+                            class="h-4 w-4 rounded border-slate-300 accent-slate-900">
+                        <span>
+                            Tampilkan Terbilang
+                            <span class="block text-xs font-normal text-slate-500">Total ditulis dengan huruf</span>
+                        </span>
+                    </label>
                     <a href="{{ route('penawaran.pdf', $pdfRouteKey) }}"
                         data-download-loading
                         data-loading-label="Menyiapkan PDF..."
@@ -132,7 +144,7 @@
                         data-penawaran-pdf-link
                         target="_blank"
                         rel="noopener"
-                        class="block px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+                        class="block border-t border-slate-100 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">
                         Mode Full
                         <span class="block text-xs font-normal text-slate-500">Dengan ringkasan total</span>
                     </a>
@@ -1107,6 +1119,46 @@
         </div>
     </div>
     <script>
+        // "Tampilkan Terbilang" di menu Download PDF: bila dimatikan, semua tautan PDF
+        // memakai ?terbilang=0. Pilihan diingat di browser ini; tautan disinkronkan lagi
+        // setiap kali menu dirender ulang (refreshContent) dan tepat sebelum diklik.
+        const TERBILANG_KEY = 'penawaran-pdf-terbilang';
+
+        function syncTerbilangLinks() {
+            const toggle = document.getElementById('pdf-terbilang-toggle');
+            if (!toggle) return;
+            document.querySelectorAll('a[data-penawaran-pdf-link]').forEach((link) => {
+                const url = new URL(link.href, window.location.href);
+                if (toggle.checked) {
+                    url.searchParams.delete('terbilang');
+                } else {
+                    url.searchParams.set('terbilang', '0');
+                }
+                link.href = url.toString();
+            });
+        }
+
+        function restoreTerbilangToggle() {
+            const toggle = document.getElementById('pdf-terbilang-toggle');
+            if (!toggle) return;
+            try {
+                toggle.checked = localStorage.getItem(TERBILANG_KEY) !== '0';
+            } catch (e) {}
+            syncTerbilangLinks();
+        }
+
+        document.addEventListener('change', (e) => {
+            if (e.target.id !== 'pdf-terbilang-toggle') return;
+            try {
+                localStorage.setItem(TERBILANG_KEY, e.target.checked ? '1' : '0');
+            } catch (err) {}
+            syncTerbilangLinks();
+        });
+        document.addEventListener('click', (e) => {
+            if (e.target.closest('a[data-penawaran-pdf-link]')) syncTerbilangLinks();
+        }, true);
+        restoreTerbilangToggle();
+
         function openApprovalModal(id, stepOrder, stepName) {
             document.getElementById('modal_approval_id').value = id;
             document.getElementById('modal_step_order').innerText = stepOrder;
@@ -1142,6 +1194,7 @@
                 if (newContent && currentContent) {
                     currentContent.innerHTML = newContent.innerHTML;
                     console.log('✅ Content refreshed!');
+                    restoreTerbilangToggle();
                     initDetailDragDrop(currentContent);
                 } else {
                     // Fallback: reload the whole page
