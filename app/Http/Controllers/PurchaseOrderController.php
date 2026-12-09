@@ -35,6 +35,9 @@ class PurchaseOrderController extends Controller
 
         $data = PurchaseOrder::query()
             ->with(['user', 'company', 'supplierCompany', 'usulan'])
+            // PO dari permohonan yang ditujukan ke orang lain bukan untuk user ini.
+            ->when(! UsulanPenawaran::lihatSemuaPermohonan($request->user()), fn ($query) => $query
+                ->whereDoesntHave('usulan', fn ($u) => $u->ditujukanKeOrangLain($request->user(), $companyId)))
             ->when($companyId, function ($query) use ($companyId) {
                 $query->where(function ($nested) use ($companyId) {
                     $nested->where('company_id', $companyId)
@@ -180,7 +183,8 @@ class PurchaseOrderController extends Controller
         ]);
         $companyId = $this->currentCompanyId($request->user());
         $isBuyer = $purchaseOrder->isBuyerCompany($companyId);
-        $isSeller = $purchaseOrder->isSellerCompany($companyId);
+        // Penjual yang bukan penerima permohonan asalnya hanya memantau (tanpa tombol aksi).
+        $isSeller = $purchaseOrder->isSellerCompany($companyId) && $purchaseOrder->canBeAnsweredBySeller($request->user());
         $isLegacy = $purchaseOrder->supplier_company_id === null && $isBuyer;
         $quotationTotal = $purchaseOrder->penawaran?->calcGrandTotal();
         $poDifference = $quotationTotal !== null ? (float) $purchaseOrder->total - $quotationTotal : null;
@@ -696,6 +700,9 @@ class PurchaseOrderController extends Controller
     {
         $user ??= auth()->user();
         $companyId = $this->currentCompanyId($user);
+        if ($purchaseOrder->isDirectedToOtherUser($user, $companyId)) {
+            abort(403);
+        }
         if ($this->isSuperadmin($user) || $purchaseOrder->isBuyerCompany($companyId) || $purchaseOrder->isSellerCompany($companyId)) {
             return;
         }
@@ -723,7 +730,10 @@ class PurchaseOrderController extends Controller
     private function ensureSellerAccess(PurchaseOrder $purchaseOrder, $user = null): void
     {
         $user ??= auth()->user();
-        if ($this->isSuperadmin($user) || $purchaseOrder->isSellerCompany($this->currentCompanyId($user))) {
+        if ($this->isSuperadmin($user)) {
+            return;
+        }
+        if ($purchaseOrder->isSellerCompany($this->currentCompanyId($user)) && $purchaseOrder->canBeAnsweredBySeller($user)) {
             return;
         }
         abort(403);

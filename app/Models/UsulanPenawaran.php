@@ -15,6 +15,7 @@ class UsulanPenawaran extends Model
     protected $fillable = [
         'company_id',
         'target_company_id',
+        'target_user_id',
         'judul',
         'jenis_transaksi',
         'pic_id',
@@ -91,6 +92,77 @@ class UsulanPenawaran extends Model
         return $this->target_company_id === null
             || (int) $this->company_id === (int) $companyId
             || (int) $this->target_company_id === (int) $companyId;
+    }
+
+    /** Izin untuk melihat semua permohonan masuk walau bukan penerimanya (diberikan lewat role). */
+    public const IZIN_LIHAT_SEMUA = 'view-all-permohonan';
+
+    public static function lihatSemuaPermohonan(?User $user): bool
+    {
+        return $user !== null && ($user->isSuperadmin() || $user->hasPermission(self::IZIN_LIHAT_SEMUA));
+    }
+
+    public function targetUser(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'target_user_id');
+    }
+
+    /**
+     * Permohonan masuk di perusahaan ini yang penerimanya orang lain.
+     * Permohonan tanpa penerima (data lama) milik seluruh perusahaan tujuan.
+     */
+    public function scopeDitujukanKeOrangLain(Builder $query, User $user, ?int $companyId): Builder
+    {
+        $t = $this->getTable();
+
+        return $query->where($t.'.target_company_id', $companyId)
+            ->whereNotNull($t.'.target_user_id')
+            ->where($t.'.target_user_id', '!=', $user->id);
+    }
+
+    /** Terlihat oleh perusahaan DAN oleh orang ini (penerima, pelihat-semua, atau pihak peminta). */
+    public function scopeVisibleToUser(Builder $query, ?User $user, ?int $companyId): Builder
+    {
+        $query->visibleToCompany($companyId);
+
+        if (! $user || self::lihatSemuaPermohonan($user)) {
+            return $query;
+        }
+
+        $t = $this->getTable();
+
+        return $query->where(function (Builder $nested) use ($t, $user, $companyId) {
+            $nested->whereNull($t.'.target_company_id')
+                ->orWhere($t.'.target_company_id', '!=', $companyId)
+                ->orWhereNull($t.'.target_user_id')
+                ->orWhere($t.'.target_user_id', $user->id);
+        });
+    }
+
+    public function isDirectedToOtherUser(User $user, ?int $companyId): bool
+    {
+        return $this->target_user_id !== null
+            && (int) $this->target_company_id === (int) $companyId
+            && (int) $this->target_user_id !== (int) $user->id;
+    }
+
+    public function isVisibleToUser(?User $user, ?int $companyId): bool
+    {
+        if (! $this->isVisibleToCompany($companyId)) {
+            return false;
+        }
+
+        return ! $user
+            || self::lihatSemuaPermohonan($user)
+            || ! $this->isDirectedToOtherUser($user, $companyId);
+    }
+
+    /** Sisi penjual: tanpa penerima siapa pun yang berizin boleh; dengan penerima hanya dia (admin cadangan). */
+    public function canBeAnsweredBy(User $user): bool
+    {
+        return $this->target_user_id === null
+            || $user->isSuperadmin()
+            || (int) $this->target_user_id === (int) $user->id;
     }
 
     /**

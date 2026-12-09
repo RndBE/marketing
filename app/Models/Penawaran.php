@@ -92,6 +92,22 @@ class Penawaran extends Model
         return $this->sharedCompanies()->where('companies.id', $companyId)->exists();
     }
 
+    /** Sembunyikan penawaran dari permohonan harga yang ditujukan ke orang lain di perusahaan ini. */
+    public function scopeTanpaPermohonanOrangLain(Builder $query, ?User $user, ?int $companyId): Builder
+    {
+        if (! $user || UsulanPenawaran::lihatSemuaPermohonan($user)) {
+            return $query;
+        }
+
+        return $query->whereDoesntHave('usulan', fn (Builder $u) => $u->ditujukanKeOrangLain($user, $companyId));
+    }
+
+    public function isDirectedToOtherUser(User $user, ?int $companyId): bool
+    {
+        return ! UsulanPenawaran::lihatSemuaPermohonan($user)
+            && (bool) $this->usulan?->isDirectedToOtherUser($user, $companyId);
+    }
+
     public function pic()
     {
         return $this->belongsTo(Pic::class, 'id_pic');

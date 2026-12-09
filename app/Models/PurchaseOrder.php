@@ -69,6 +69,19 @@ class PurchaseOrder extends Model
         return $this->belongsTo(UsulanPenawaran::class, 'usulan_id');
     }
 
+    /** PO dari permohonan harga yang ditujukan ke orang lain di perusahaan ini. */
+    public function isDirectedToOtherUser(User $user, ?int $companyId): bool
+    {
+        return ! UsulanPenawaran::lihatSemuaPermohonan($user)
+            && (bool) $this->usulan?->isDirectedToOtherUser($user, $companyId);
+    }
+
+    /** Sisi penjual: hanya penerima permohonan asalnya (atau admin) yang bertindak. */
+    public function canBeAnsweredBySeller(User $user): bool
+    {
+        return $this->usulan === null || $this->usulan->canBeAnsweredBy($user);
+    }
+
     public function penawaran(): BelongsTo
     {
         return $this->belongsTo(Penawaran::class);

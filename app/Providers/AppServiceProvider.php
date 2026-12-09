@@ -49,7 +49,7 @@ class AppServiceProvider extends ServiceProvider
                 'layoutUnreadNotifications' => DaftarNotifikasi::belumDibaca($user),
                 // Penanda merah sidebar: ikut perusahaan aktif, bukan perusahaan asal user,
                 // supaya superadmin yang berpindah perusahaan melihat tugas yang benar.
-                'layoutTugasPenawaranHarga' => TugasPenawaranHarga::jumlah($activeCompanyId),
+                'layoutTugasPenawaranHarga' => TugasPenawaranHarga::jumlah($activeCompanyId, $user),
             ]);
         });
     }

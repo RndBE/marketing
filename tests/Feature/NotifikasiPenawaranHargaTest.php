@@ -46,6 +46,7 @@ function buatPermintaanHarga($test, User $pembeli, User $penjual, string $refere
     $test->actingAs($pembeli)
         ->post(route('penawaran-harga.store'), [
             'target_company_id' => $penjual->company_id,
+            'target_user_id' => $penjual->id,
             'judul' => 'Permintaan '.$reference,
             'jenis_transaksi' => 'barang',
             'deskripsi' => 'Uji notifikasi '.$reference,
@@ -105,6 +106,7 @@ test('permintaan berstatus draft belum mengabari perusahaan tujuan', function ()
     $this->actingAs($cvUser)
         ->put(route('penawaran-harga.update', $usulan), [
             'target_company_id' => $ptUser->company_id,
+            'target_user_id' => $ptUser->id,
             'judul' => $usulan->judul,
             'jenis_transaksi' => 'barang',
             'status' => 'menunggu',

@@ -38,6 +38,13 @@
         $nextActionUrl = null;
         $nextActionLabel = null;
 
+        // Penjual yang bukan penerima (mis. pemegang izin lihat-semua) hanya memantau.
+        $bukanPenerima = $isSupplier && ! $isRequester && ! $usulan->canBeAnsweredBy(auth()->user());
+        if ($bukanPenerima) {
+            $roleTitle = 'Anda memantau sebagai penjual';
+            $roleDescription = 'Permohonan ini ditujukan ke '.($usulan->targetUser?->name ?? 'penerima lain').'. Hanya penerima yang dapat menanggapi.';
+        }
+
         if ($isRequester) {
             if ($usulan->status === 'draft') {
                 $nextTitle = 'Kirim permintaan ke perusahaan tujuan';
@@ -67,6 +74,9 @@
                     ? 'Penjual sedang menyiapkan revisi penawaran.'
                     : 'Penjual perlu menanggapi permintaan dan mengirim penawaran.';
             }
+        } elseif ($bukanPenerima) {
+            $nextTitle = 'Menunggu '.($usulan->targetUser?->name ?? 'penerima');
+            $nextDescription = 'Anda dapat memantau statusnya dari halaman ini.';
         } elseif ($isSupplier) {
             if (! $usulan->penawaran_id && in_array($usulan->status, ['menunggu', 'ditanggapi', 'disetujui'], true)) {
                 $nextTitle = 'Tanggapi dan buat penawaran';
@@ -146,6 +156,9 @@
             <div class="rounded-xl border border-slate-200 bg-white p-4">
                 <div class="text-xs text-slate-500">Penerima/Penjual</div>
                 <div class="font-medium">{{ $usulan->targetCompany?->name ?? '-' }}</div>
+                @if($usulan->targetUser)
+                    <div class="mt-1 text-xs text-slate-500">Tertuju: {{ $usulan->targetUser->name }}</div>
+                @endif
             </div>
             <div class="rounded-xl border border-slate-200 bg-white p-4">
                 <div class="text-xs text-slate-500">Jenis transaksi</div>

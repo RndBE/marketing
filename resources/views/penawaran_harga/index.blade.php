@@ -71,6 +71,9 @@
                                 @endif
                                 <div>{{ $u->company?->code ?? $u->company?->name ?? '-' }}</div>
                                 <div class="text-xs text-slate-400">→ {{ $u->targetCompany?->code ?? $u->targetCompany?->name ?? 'Legacy/semua' }}</div>
+                                @if($u->targetUser)
+                                    <div class="text-xs text-slate-500">Tertuju: {{ $u->targetUser->name }}</div>
+                                @endif
                             </td>
                             <td class="px-4 py-3 text-right">Rp {{ number_format($u->nilai_estimasi, 0, ',', '.') }}</td>
                             <td class="px-4 py-3 text-slate-600">{{ $u->creator?->name ?? '-' }}</td>

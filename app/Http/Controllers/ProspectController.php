@@ -210,12 +210,12 @@ class ProspectController extends Controller
 
         $prospect->setRelation(
             'penawarans',
-            $prospect->penawarans->filter(fn($penawaran) => $penawaran->isVisibleToCompany($companyId))->values()
+            $prospect->penawarans->filter(fn($penawaran) => $penawaran->isVisibleToCompany($companyId) && ! $penawaran->isDirectedToOtherUser($user, $companyId))->values()
         );
 
         $prospect->setRelation(
             'usulans',
-            $prospect->usulans->filter(fn($usulan) => $usulan->isVisibleToCompany($companyId))->values()
+            $prospect->usulans->filter(fn($usulan) => $usulan->isVisibleToUser($user, $companyId))->values()
         );
 
         $availablePenawarans = Penawaran::query()

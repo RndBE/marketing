@@ -16,6 +16,7 @@ use App\Models\Pic;
 use App\Models\Product;
 use App\Models\UsulanAttachment;
 use App\Models\UsulanItem;
+use App\Models\User;
 use App\Models\UsulanPenawaran;
 use App\Services\NotifikasiPenawaranHarga;
 use App\Services\TandaTanganDokumen;
@@ -41,11 +42,11 @@ class PenawaranHargaController extends Controller
         $companyId = $this->currentCompanyId($request->user());
 
         $usulan = UsulanPenawaran::query()
-            ->with(['pic', 'company', 'targetCompany', 'creator', 'penawaran', 'prospect', 'purchaseOrder'])
+            ->with(['pic', 'company', 'targetCompany', 'targetUser', 'creator', 'penawaran', 'prospect', 'purchaseOrder'])
             // Modul ini hanya memuat permintaan yang ditujukan ke perusahaan lain.
             // Usulan internal tanpa perusahaan tujuan tetap di modul Usulan.
             ->whereNotNull('target_company_id')
-            ->visibleToCompany($companyId)
+            ->visibleToUser($request->user(), $companyId)
             ->when($direction === 'outgoing', fn ($q) => $q->where('company_id', $companyId))
             ->when($direction === 'incoming', fn ($q) => $q->where('target_company_id', $companyId))
             ->when($status, fn ($q) => $q->where('status', $status))
@@ -80,8 +81,44 @@ class PenawaranHargaController extends Controller
 
         $picSearchOptions = $this->picSearchOptions($pics);
         $productSearchOptions = $this->productSearchOptions($products);
+        $penerimaOptions = $this->penerimaOptions($companies);
 
-        return view('penawaran_harga.create', compact('pics', 'products', 'bundleProducts', 'companies', 'picSearchOptions', 'productSearchOptions'));
+        return view('penawaran_harga.create', compact('pics', 'products', 'bundleProducts', 'companies', 'picSearchOptions', 'productSearchOptions', 'penerimaOptions'));
+    }
+
+    /**
+     * Pilihan penerima per perusahaan tujuan: pengguna yang memang boleh
+     * menanggapi permohonan harga di sana.
+     *
+     * @return array<int, array<int, array{id: int, name: string}>>
+     */
+    private function penerimaOptions($companies): array
+    {
+        return User::query()
+            ->whereIn('company_id', $companies->pluck('id'))
+            ->with('roles')
+            ->orderBy('name')
+            ->get()
+            ->filter(fn (User $user) => $user->isSuperadmin() || $user->hasPermission('respond-usulan'))
+            ->groupBy('company_id')
+            ->map(fn ($users) => $users->map(fn (User $u) => ['id' => $u->id, 'name' => $u->name])->values()->all())
+            ->all();
+    }
+
+    /** Penerima wajib dipilih: pengguna perusahaan tujuan yang berizin menanggapi. */
+    private function penerimaTerpilih(array $payload): int
+    {
+        $user = User::with('roles')->find((int) $payload['target_user_id']);
+
+        if (! $user
+            || (int) $user->company_id !== (int) $payload['target_company_id']
+            || ! ($user->isSuperadmin() || $user->hasPermission('respond-usulan'))) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'target_user_id' => 'Penerima harus pengguna perusahaan tujuan yang dapat menanggapi permohonan.',
+            ]);
+        }
+
+        return (int) $user->id;
     }
 
     public function store(Request $request)
@@ -89,6 +126,7 @@ class PenawaranHargaController extends Controller
         $payload = $request->validate([
             'judul' => 'required|string|max:255',
             'target_company_id' => 'required|integer|exists:companies,id',
+            'target_user_id' => 'required|integer',
             'jenis_transaksi' => 'required|in:barang,jasa,campuran',
             'pic_id' => 'nullable|exists:pics,id',
             'deskripsi' => 'nullable|string',
@@ -112,7 +150,7 @@ class PenawaranHargaController extends Controller
             'item_harga.*' => 'nullable|integer|min:0',
             'item_tipe.*' => 'nullable|in:custom,bundle',
             'item_product_id.*' => 'nullable|integer',
-        ]);
+        ], ['target_user_id.required' => 'Pilih penerima permohonan.']);
 
         return DB::transaction(function () use ($payload, $request) {
             $companyId = (int) $this->currentCompanyId($request->user());
@@ -130,6 +168,7 @@ class PenawaranHargaController extends Controller
             $usulan = UsulanPenawaran::create([
                 'company_id' => $companyId,
                 'target_company_id' => $payload['target_company_id'],
+                'target_user_id' => $this->penerimaTerpilih($payload),
                 'judul' => $payload['judul'],
                 'jenis_transaksi' => $payload['jenis_transaksi'],
                 'pic_id' => $payload['pic_id'] ?? null,
@@ -234,6 +273,7 @@ class PenawaranHargaController extends Controller
             'pic',
             'company',
             'targetCompany',
+            'targetUser',
             'creator',
             'responder',
             'attachments',
@@ -256,13 +296,14 @@ class PenawaranHargaController extends Controller
             ? ($this->isSuperadmin() || $usulan->penawaran->isVisibleToCompany($companyId))
                 && (! $isRequester || $usulan->penawaran_status !== 'draft')
             : false;
-        $canRespond = $isSupplier && auth()->user()->hasPermission('respond-usulan');
+        $canRespond = $isSupplier && auth()->user()->hasPermission('respond-usulan') && $usulan->canBeAnsweredBy(auth()->user());
         $canEditRequestSignature = $isRequester
             && auth()->user()->hasPermission('edit-usulan')
             && ($this->isSuperadmin() || auth()->user()->hasRole('admin') || (int) $usulan->created_by === (int) auth()->id());
         $canEditLinkedQuotation = $usulan->penawaran
             && $isSupplier
             && auth()->user()->hasPermission('respond-usulan')
+            && $usulan->canBeAnsweredBy(auth()->user())
             && in_array($usulan->penawaran_status, ['draft', 'revision_requested'], true);
 
         return view('penawaran_harga.show', compact(
@@ -482,6 +523,7 @@ class PenawaranHargaController extends Controller
         );
         $canEditQuotation = $isSupplier
             && auth()->user()->hasPermission('respond-usulan')
+            && $usulan->canBeAnsweredBy(auth()->user())
             && in_array($usulan->penawaran_status, ['draft', 'revision_requested'], true);
         $requestDocumentNumber = $this->usulanDocumentNumber(
             $usulan,
@@ -656,7 +698,9 @@ class PenawaranHargaController extends Controller
         $picSearchOptions = $this->picSearchOptions($pics);
         $productSearchOptions = $this->productSearchOptions($products);
 
-        return view('penawaran_harga.edit', compact('usulan', 'pics', 'products', 'bundleProducts', 'companies', 'picSearchOptions', 'productSearchOptions'));
+        $penerimaOptions = $this->penerimaOptions($companies);
+
+        return view('penawaran_harga.edit', compact('usulan', 'pics', 'products', 'bundleProducts', 'companies', 'picSearchOptions', 'productSearchOptions', 'penerimaOptions'));
     }
 
     public function update(Request $request, UsulanPenawaran $usulan)
@@ -674,6 +718,7 @@ class PenawaranHargaController extends Controller
         $payload = $request->validate([
             'judul' => 'required|string|max:255',
             'target_company_id' => 'required|integer|exists:companies,id',
+            'target_user_id' => 'required|integer',
             'jenis_transaksi' => 'required|in:barang,jasa,campuran',
             'pic_id' => 'nullable|exists:pics,id',
             'deskripsi' => 'nullable|string',
@@ -697,7 +742,7 @@ class PenawaranHargaController extends Controller
             'item_harga.*' => 'nullable|integer|min:0',
             'item_tipe.*' => 'nullable|in:custom,bundle',
             'item_product_id.*' => 'nullable|integer',
-        ]);
+        ], ['target_user_id.required' => 'Pilih penerima permohonan.']);
 
         return DB::transaction(function () use ($payload, $request, $usulan) {
             if ((int) $payload['target_company_id'] === (int) $usulan->company_id) {
@@ -713,6 +758,7 @@ class PenawaranHargaController extends Controller
             $updateData = [
                 'judul' => $payload['judul'],
                 'target_company_id' => $payload['target_company_id'],
+                'target_user_id' => $this->penerimaTerpilih($payload),
                 'jenis_transaksi' => $payload['jenis_transaksi'],
                 'pic_id' => $payload['pic_id'] ?? null,
                 'deskripsi' => $payload['deskripsi'] ?? null,
@@ -1585,7 +1631,7 @@ class PenawaranHargaController extends Controller
         $user ??= auth()->user();
         $companyId = $this->currentCompanyId($user);
 
-        if (! $this->isSuperadmin($user) && ! $usulan->isVisibleToCompany($companyId)) {
+        if (! $this->isSuperadmin($user) && ! $usulan->isVisibleToUser($user, $companyId)) {
             abort(403);
         }
     }
@@ -1618,7 +1664,12 @@ class PenawaranHargaController extends Controller
     {
         $user ??= auth()->user();
 
-        if ($this->isSuperadmin($user) || $usulan->isSupplierCompany($this->currentCompanyId($user))) {
+        if ($this->isSuperadmin($user)) {
+            return;
+        }
+
+        // Ada penerima khusus: hanya dia yang menanggapi (yang lain cuma melihat).
+        if ($usulan->isSupplierCompany($this->currentCompanyId($user)) && $usulan->canBeAnsweredBy($user)) {
             return;
         }
 

@@ -22,8 +22,8 @@ class NotifikasiPurchaseOrder
     /** PO diunggah pembeli: yang perlu tahu perusahaan penjual. */
     public function poDikirim(PurchaseOrder $po, ?User $aktor = null): void
     {
-        $this->kirim(
-            $po->supplier_company_id,
+        $this->kirimKePenjual(
+            $po,
             $aktor,
             new PurchaseOrderNotification(
                 'po_dikirim',
@@ -44,8 +44,8 @@ class NotifikasiPurchaseOrder
     /** PO yang ditolak diperbaiki pembeli: penjual perlu memverifikasi ulang. */
     public function poDiperbarui(PurchaseOrder $po, ?User $aktor = null): void
     {
-        $this->kirim(
-            $po->supplier_company_id,
+        $this->kirimKePenjual(
+            $po,
             $aktor,
             new PurchaseOrderNotification(
                 'po_diperbarui',
@@ -130,6 +130,24 @@ class NotifikasiPurchaseOrder
                 $po->supplierCompany?->name
             )
         );
+    }
+
+    /** Ke penjual: bila permohonan asalnya punya penerima khusus, hanya dia (+ pelihat-semua). */
+    private function kirimKePenjual(PurchaseOrder $po, ?User $aktor, PurchaseOrderNotification $notification): void
+    {
+        $usulan = $po->usulan;
+
+        if (! $usulan?->target_user_id) {
+            $this->kirim($po->supplier_company_id, $aktor, $notification);
+
+            return;
+        }
+
+        $penerima = PenerimaNotifikasi::diPenjual($usulan, self::PERMISSION, $aktor);
+
+        if ($penerima->isNotEmpty()) {
+            Notification::send($penerima, $notification);
+        }
     }
 
     private function kirim(?int $companyId, ?User $aktor, PurchaseOrderNotification $notification): void

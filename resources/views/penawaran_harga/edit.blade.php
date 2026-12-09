@@ -32,6 +32,8 @@
                                 </option>
                             @endforeach
                         </select>
+                        @error('target_company_id') <div class="mt-1 text-xs text-red-600">{{ $message }}</div> @enderror
+                        @include('penawaran_harga.partials.penerima-select', ['penerimaOptions' => $penerimaOptions, 'selected' => old('target_user_id', $usulan->target_user_id)])
                     </div>
                     <div>
                         <label class="block text-xs font-semibold mb-1">Jenis Transaksi *</label>

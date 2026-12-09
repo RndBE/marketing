@@ -20,8 +20,8 @@ class NotifikasiPenawaranHarga
     /** Permintaan harga dikirim: yang perlu tahu perusahaan tujuan. */
     public function permintaanDikirim(UsulanPenawaran $usulan, ?User $aktor = null): void
     {
-        $this->kirim(
-            $usulan->target_company_id,
+        $this->kirimKePenjual(
+            $usulan,
             'respond-usulan',
             $aktor,
             new PenawaranHargaNotification(
@@ -97,8 +97,8 @@ class NotifikasiPenawaranHarga
             default => ['Penawaran ditanggapi', 'menanggapi penawaran harga'],
         };
 
-        $this->kirim(
-            $usulan->target_company_id,
+        $this->kirimKePenjual(
+            $usulan,
             'respond-usulan',
             $aktor,
             new PenawaranHargaNotification(
@@ -114,6 +114,16 @@ class NotifikasiPenawaranHarga
                 $usulan->company?->name
             )
         );
+    }
+
+    /** Ke penjual: bila ada penerima khusus, hanya dia (+ pelihat-semua) yang dikabari. */
+    private function kirimKePenjual(UsulanPenawaran $usulan, string $permission, ?User $aktor, PenawaranHargaNotification $notification): void
+    {
+        $penerima = PenerimaNotifikasi::diPenjual($usulan, $permission, $aktor);
+
+        if ($penerima->isNotEmpty()) {
+            Notification::send($penerima, $notification);
+        }
     }
 
     private function kirim(?int $companyId, string $permission, ?User $aktor, PenawaranHargaNotification $notification): void

@@ -1593,6 +1593,11 @@ class PenawaranController extends Controller
         $user ??= auth()->user();
         $userId = (int) ($user?->id ?? 0);
 
+        // Penawaran dari permohonan harga yang ditujukan ke orang lain tidak untuk user ini.
+        if ($user && $penawaran->isDirectedToOtherUser($user, $this->currentCompanyId($user))) {
+            abort(403);
+        }
+
         if ($this->isSuperadmin($user) || $user?->hasPermission('view-all-penawaran')) {
             return;
         }
@@ -2297,6 +2302,8 @@ class PenawaranController extends Controller
 
     private function applyPenawaranListAccess($query, $user, bool $canViewAll, ?int $companyId, ?int $companyFilterId): void
     {
+        $query->tanpaPermohonanOrangLain($user, $companyId);
+
         if ($canViewAll) {
             if ($companyFilterId) {
                 $query->where('penawaran.company_id', $companyFilterId);

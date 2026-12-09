@@ -243,6 +243,10 @@ test('request item forms provide manual point controls for every item', function
 test('request signature can be imported while creating and replaced while editing', function () {
     Storage::fake('public');
     ['recipient' => $recipient, 'creator' => $creator] = usulanPdfFixture();
+    $penerima = usulanPdfUser($recipient, 'Penerima');
+    $penerima->roles->first()->permissions()->attach(
+        Permission::firstOrCreate(['slug' => 'respond-usulan'], ['name' => 'respond-usulan', 'group' => 'Usulan'])->id
+    );
 
     $this->actingAs($creator)
         ->get(route('penawaran-harga.create'))
@@ -252,6 +256,7 @@ test('request signature can be imported while creating and replaced while editin
     $this->actingAs($creator)
         ->post(route('penawaran-harga.store'), [
             'target_company_id' => $recipient->id,
+            'target_user_id' => $penerima->id,
             'judul' => 'Permohonan dengan TTD dari form buat',
             'jenis_transaksi' => 'barang',
             'status' => 'draft',
@@ -277,6 +282,7 @@ test('request signature can be imported while creating and replaced while editin
     $this->actingAs($creator)
         ->put(route('penawaran-harga.update', $request), [
             'target_company_id' => $recipient->id,
+            'target_user_id' => $penerima->id,
             'judul' => $request->judul,
             'jenis_transaksi' => 'barang',
             'status' => 'menunggu',

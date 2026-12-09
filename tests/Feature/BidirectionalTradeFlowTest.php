@@ -48,6 +48,7 @@ function executeTradeFlow($test, User $buyer, User $seller, string $reference): 
     $test->actingAs($buyer)
         ->post(route('penawaran-harga.store'), [
             'target_company_id' => $seller->company_id,
+            'target_user_id' => $seller->id,
             'judul' => 'Permintaan '.$reference,
             'jenis_transaksi' => 'jasa',
             'deskripsi' => 'Permintaan harga dua arah '.$reference,
@@ -361,7 +362,11 @@ test('request price form uses searchable dropdowns for pic and bundle', function
         ->toContain('id="bundle-product"')
         ->toContain('BND-01 - Bundle Server Rakitan')
         ->not->toContain('<select name="pic_id"')
-        ->not->toContain('<select id="bundle-product"');
+        ->not->toContain('<select id="bundle-product"')
+        // Tertuju = kolom tambahan di samping PIC/Klien, wajib dipilih.
+        ->toContain('PIC/Klien')
+        ->toContain('name="target_user_id"')
+        ->toContain('Tertuju *');
 });
 
 test('the same paperless trade flow works from CV to PT and from PT to CV', function () {
