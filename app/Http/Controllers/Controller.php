@@ -91,12 +91,19 @@ abstract class Controller
         $this->ensureCompanyIdAccess((int) data_get($model, $column), $user);
     }
 
-    protected function companyUsersQuery(?int $companyId = null): Builder
+    /**
+     * User satu perusahaan untuk pilihan di form. Akun nonaktif tidak ditawarkan,
+     * kecuali yang sudah terpasang di data yang sedang diedit ($tetapSertakan),
+     * supaya pilihan lama tidak hilang diam-diam saat form disimpan.
+     */
+    protected function companyUsersQuery(?int $companyId = null, array $tetapSertakan = []): Builder
     {
         $companyId ??= $this->currentCompanyId();
+        $tetapSertakan = array_values(array_filter(array_map('intval', $tetapSertakan)));
 
         return User::query()
-            ->when($companyId !== null, fn($query) => $query->where('company_id', $companyId));
+            ->when($companyId !== null, fn($query) => $query->where('company_id', $companyId))
+            ->where(fn($query) => $query->where('is_active', true)->orWhereIn('id', $tetapSertakan));
     }
 
     protected function ensureUserBelongsToCompany(?int $userId, ?int $companyId = null): ?User
@@ -133,8 +140,10 @@ abstract class Controller
             }
         }
 
+        // Akun aktif lebih dulu; akun nonaktif hanya jadi pilihan terakhir.
         return User::query()
             ->where('company_id', $companyId)
+            ->orderByDesc('is_active')
             ->orderBy('id')
             ->firstOrFail();
     }

@@ -16,7 +16,8 @@ class AlurPenawaranController extends Controller
         $data = AlurPenawaran::with('langkah')
             ->when($companyId, fn($query) => $query->where('company_id', $companyId))
             ->get();
-        $users = $this->companyUsersQuery()->orderBy('name')->get();
+        $dipakai = $data->flatMap(fn ($alur) => $alur->langkah->pluck('user_id'))->all();
+        $users = $this->companyUsersQuery(null, $dipakai)->orderBy('name')->get();
         return view('alurpenawaran.index', compact('data', 'users'));
     }
 

@@ -85,6 +85,21 @@
                     @enderror
                 </div>
 
+                <div class="p-4 bg-slate-50 rounded-xl border border-slate-200">
+                    <label class="flex items-start gap-3 cursor-pointer">
+                        <input type="checkbox" name="is_active" value="1"
+                            class="mt-0.5 h-4 w-4 rounded border-slate-300 accent-slate-900"
+                            {{ (count(old()) ? old('is_active') : $user->is_active) ? 'checked' : '' }}>
+                        <span>
+                            <span class="block text-sm font-semibold">Akun aktif</span>
+                            <span class="block text-xs text-slate-500">Matikan untuk melarang user masuk. Akun tetap ada, dokumen atas namanya tidak berubah, tetapi tidak muncul lagi di pilihan user dan penerima notifikasi.</span>
+                        </span>
+                    </label>
+                    @error('is_active')
+                        <div class="text-red-500 text-xs mt-1">{{ $message }}</div>
+                    @enderror
+                </div>
+
                 <div>
                     <label class="block text-xs font-semibold mb-1">Role / Jabatan</label>
                     <div class="space-y-2 max-h-40 overflow-y-auto border border-slate-200 rounded-xl p-3">

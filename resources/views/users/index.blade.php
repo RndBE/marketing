@@ -24,13 +24,14 @@
                         <th class="px-4 py-3 text-left">Email</th>
                         <th class="px-4 py-3 text-left">Perusahaan</th>
                         <th class="px-4 py-3 text-left">Roles</th>
+                        <th class="px-4 py-3 text-left">Status</th>
                         <th class="px-4 py-3 text-left">Bergabung</th>
                         <th class="px-4 py-3 text-right">Aksi</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y">
                     @forelse ($users as $user)
-                        <tr>
+                        <tr class="{{ $user->is_active ? '' : 'opacity-60' }}">
                             <td class="px-4 py-3 font-medium">{{ $user->name }}</td>
                             <td class="px-4 py-3 text-slate-600">{{ $user->email }}</td>
                             <td class="px-4 py-3 text-slate-600">{{ $user->company?->name ?? '-' }}</td>
@@ -42,6 +43,13 @@
                                         </span>
                                     @endforeach
                                 </div>
+                            </td>
+                            <td class="px-4 py-3">
+                                @if ($user->is_active)
+                                    <span class="px-2 py-0.5 rounded text-xs bg-emerald-50 text-emerald-700 border border-emerald-200">Aktif</span>
+                                @else
+                                    <span class="px-2 py-0.5 rounded text-xs bg-rose-50 text-rose-700 border border-rose-200">Nonaktif</span>
+                                @endif
                             </td>
                             <td class="px-4 py-3 text-slate-600">{{ $user->created_at->format('d/m/Y') }}</td>
                             <td class="px-4 py-3 text-right">
@@ -64,7 +72,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="6" class="px-4 py-6 text-center text-slate-500">Tidak ada user ditemukan</td>
+                            <td colspan="7" class="px-4 py-6 text-center text-slate-500">Tidak ada user ditemukan</td>
                         </tr>
                     @endforelse
                 </tbody>

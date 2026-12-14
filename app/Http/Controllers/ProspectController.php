@@ -631,7 +631,7 @@ class ProspectController extends Controller
             'email',
             'no_hp',
         ]);
-        $users = $this->companyUsersQuery($prospect?->company_id ?? $this->currentCompanyId())
+        $users = $this->companyUsersQuery($prospect?->company_id ?? $this->currentCompanyId(), [$prospect?->assigned_to])
             ->orderBy('name')
             ->get(['id', 'name']);
 

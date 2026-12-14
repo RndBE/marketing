@@ -2,9 +2,11 @@
 
 namespace App\Http\Requests\Auth;
 
+use App\Models\User;
 use Illuminate\Auth\Events\Lockout;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -41,8 +43,19 @@ class LoginRequest extends FormRequest
     {
         $this->ensureIsNotRateLimited();
 
-        if (! Auth::attempt($this->only('email', 'password'), $this->boolean('remember'))) {
+        $kredensial = $this->only('email', 'password');
+
+        if (! Auth::attempt($kredensial + ['is_active' => true], $this->boolean('remember'))) {
             RateLimiter::hit($this->throttleKey());
+
+            // Pesan khusus hanya untuk pemilik akun yang benar-benar tahu kata sandinya,
+            // supaya orang lain tidak bisa mengecek akun mana yang nonaktif.
+            $akun = User::where('email', $kredensial['email'])->first();
+            if ($akun && ! $akun->is_active && Hash::check($kredensial['password'], $akun->password)) {
+                throw ValidationException::withMessages([
+                    'email' => 'Akun ini nonaktif. Hubungi admin.',
+                ]);
+            }
 
             throw ValidationException::withMessages([
                 'email' => trans('auth.failed'),

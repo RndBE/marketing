@@ -114,7 +114,22 @@ class UserController extends Controller
             'roles.*' => ['exists:roles,id'],
             'ttd' => ['nullable', 'image', 'max:2048'],
             'company_id' => ['nullable', 'exists:companies,id'],
+            'is_active' => ['nullable', 'boolean'],
         ]);
+
+        // Checkbox tidak terkirim saat dimatikan, jadi "tidak ada" = nonaktif.
+        $aktif = $request->boolean('is_active');
+
+        if ($aktif !== (bool) $user->is_active) {
+            if (!$aktif && $user->id === $actor->id) {
+                return back()->withInput()->withErrors(['is_active' => 'Tidak bisa menonaktifkan akun sendiri.']);
+            }
+
+            // Akun admin hanya boleh diubah statusnya oleh admin.
+            if ($user->isSuperadmin() && !$this->isSuperadmin($actor)) {
+                abort(403);
+            }
+        }
 
         $companyId = $this->isSuperadmin($actor)
             ? ((int) ($validated['company_id'] ?? 0) ?: $user->company_id)
@@ -127,6 +142,7 @@ class UserController extends Controller
             'name' => $validated['name'],
             'email' => $validated['email'],
             'company_id' => $companyId,
+            'is_active' => $aktif,
         ]);
 
         if (!empty($validated['password'])) {

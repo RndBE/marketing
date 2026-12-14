@@ -11,11 +11,13 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->appendToGroup('web', \App\Http\Middleware\EnsureUserIsActive::class);
         $middleware->appendToGroup('web', \App\Http\Middleware\AuditLogMiddleware::class);
 
         $middleware->alias([
             'role' => \App\Http\Middleware\CheckRole::class,
             'permission' => \App\Http\Middleware\CheckPermission::class,
+            'aktif' => \App\Http\Middleware\EnsureUserIsActive::class,
             'superadmin' => \App\Http\Middleware\EnsureSuperadmin::class,
             'harga-modal' => \App\Http\Middleware\CheckAksesHargaModal::class,
         ]);

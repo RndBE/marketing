@@ -95,6 +95,7 @@ class PenawaranHargaController extends Controller
     private function penerimaOptions($companies): array
     {
         return User::query()
+            ->aktif()
             ->whereIn('company_id', $companies->pluck('id'))
             ->with('roles')
             ->orderBy('name')
@@ -111,6 +112,7 @@ class PenawaranHargaController extends Controller
         $user = User::with('roles')->find((int) $payload['target_user_id']);
 
         if (! $user
+            || ! $user->is_active
             || (int) $user->company_id !== (int) $payload['target_company_id']
             || ! ($user->isSuperadmin() || $user->hasPermission('respond-usulan'))) {
             throw \Illuminate\Validation\ValidationException::withMessages([

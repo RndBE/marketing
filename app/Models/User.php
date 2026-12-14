@@ -19,6 +19,13 @@ class User extends Authenticatable
         'password',
         'ttd',
         'company_id',
+        'is_active',
+    ];
+
+    // Instance baru (mis. dari factory) belum membaca default kolom dari database;
+    // tanpa ini akun yang baru dibuat dianggap nonaktif sampai di-refresh.
+    protected $attributes = [
+        'is_active' => true,
     ];
 
     protected $hidden = [
@@ -31,7 +38,14 @@ class User extends Authenticatable
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'is_active' => 'boolean',
         ];
+    }
+
+    /** Hanya akun aktif: untuk pilihan user dan penerima notifikasi. */
+    public function scopeAktif($query)
+    {
+        return $query->where('is_active', true);
     }
 
     // RBAC Relations

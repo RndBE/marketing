@@ -27,6 +27,7 @@ class PenerimaNotifikasi
         }
 
         $users = User::query()
+            ->aktif()
             ->where('company_id', $companyId)
             ->with('roles')
             ->get();
@@ -45,7 +46,7 @@ class PenerimaNotifikasi
      * Sisi penjual sebuah permohonan harga. Tanpa penerima khusus: seluruh
      * perusahaan tujuan yang berizin (seperti dulu). Dengan penerima: dia,
      * ditambah yang memang melihat semua permohonan (izin view-all-permohonan, admin).
-     * Penerima yang sudah tidak ada/pindah perusahaan jatuh ke aturan lama.
+     * Penerima yang sudah tidak ada, nonaktif, atau pindah perusahaan jatuh ke aturan lama.
      *
      * @return Collection<int, User>
      */
@@ -58,6 +59,7 @@ class PenerimaNotifikasi
         }
 
         $users = User::query()
+            ->aktif()
             ->where('company_id', $companyId)
             ->with('roles')
             ->get();
