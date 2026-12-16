@@ -521,7 +521,17 @@ test('penawaran pdf breaks long item details into separate table rows', function
 
     expect($pricelistHtml)->toContain('10.000');
 
-    $pdfContent = Pdf::loadHTML($html)->setPaper('a4', 'portrait')->output();
+    // Sama seperti PenawaranController::downloadPdf: sampul memuat Montserrat lokal
+    // lewat @font-face, jadi dompdf butuh folder font yang bisa ditulis.
+    $fontDir = storage_path('framework/dompdf/fonts');
+    if (! is_dir($fontDir)) {
+        mkdir($fontDir, 0775, true);
+    }
+    $pdfContent = Pdf::loadHTML($html)
+        ->setPaper('a4', 'portrait')
+        ->setOption('fontDir', $fontDir)
+        ->setOption('fontCache', $fontDir)
+        ->output();
 
     expect(penawaranPdfTestPageSizes($pdfContent))->not()->toBeEmpty();
 });

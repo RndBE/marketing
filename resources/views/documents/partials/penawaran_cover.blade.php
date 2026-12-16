@@ -44,10 +44,32 @@
             ? $coverPhotoPathPng
             : null);
     $badgeBackground = public_path('templates/badge.png');
+    // Montserrat dibaca dari file lokal. Dulu lewat @import Google Fonts (dan
+    // Font Awesome yang tidak terpakai): dompdf mengunduh ulang CSS + font itu
+    // di setiap render, sehingga PDF Penawaran butuh 7-10 detik.
+    $montserratDir = resource_path('fonts/montserrat');
 @endphp
 <style>
-    @import url('https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700&display=swap');
-    @import url('https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css');
+    @font-face {
+        font-family: 'Montserrat';
+        font-style: normal;
+        font-weight: 400;
+        src: url('{{ $montserratDir }}/Montserrat-Regular.ttf') format('truetype');
+    }
+
+    @font-face {
+        font-family: 'Montserrat';
+        font-style: normal;
+        font-weight: 600;
+        src: url('{{ $montserratDir }}/Montserrat-SemiBold.ttf') format('truetype');
+    }
+
+    @font-face {
+        font-family: 'Montserrat';
+        font-style: normal;
+        font-weight: 700;
+        src: url('{{ $montserratDir }}/Montserrat-Bold.ttf') format('truetype');
+    }
 
     .cover-page {
         position: relative;
