@@ -46,6 +46,9 @@
     $badgeBackground = public_path('templates/badge.png');
 @endphp
 <style>
+    @import url('https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700&display=swap');
+    @import url('https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css');
+
     .cover-page {
         position: relative;
         width: 210mm;
